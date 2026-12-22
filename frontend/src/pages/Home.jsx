@@ -125,35 +125,6 @@ const Home = () => {
             )}
           </div>
 
-          {/* Project Reviewer Demo Showcase Pill */}
-          <div className="p-3 bg-blue-50/70 border border-blue-200/70 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2 text-slate-700">
-              <Sparkles className="w-4 h-4 text-blue-600 flex-shrink-0" />
-              <span className="font-semibold text-slate-900">Showcase Demo Accounts:</span>
-              <span className="text-slate-500 hidden md:inline">Instant login available</span>
-            </div>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <Link
-                to="/login/student"
-                className="px-2.5 py-1 bg-white hover:bg-blue-50 text-blue-700 font-bold rounded-lg border border-blue-200 text-[11px] shadow-2xs transition"
-              >
-                Student Demo
-              </Link>
-              <Link
-                to="/login/recruiter"
-                className="px-2.5 py-1 bg-white hover:bg-teal-50 text-teal-700 font-bold rounded-lg border border-teal-200 text-[11px] shadow-2xs transition"
-              >
-                Recruiter Demo
-              </Link>
-              <Link
-                to="/login/admin"
-                className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 font-bold rounded-lg border border-slate-200 text-[11px] shadow-2xs transition"
-              >
-                TPO Demo
-              </Link>
-            </div>
-          </div>
-
           {/* Key Assurance Badges */}
           <div className="pt-3 border-t border-slate-200/80 grid grid-cols-3 gap-3 text-xs text-slate-600">
             <div className="flex items-center gap-1.5">

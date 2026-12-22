@@ -4,6 +4,9 @@
   "description": "PlaceTrack - Campus Placement Management System Backend API",
   "main": "server.js",
   "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
