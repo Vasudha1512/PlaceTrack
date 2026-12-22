@@ -28,6 +28,92 @@ PlaceTrack is a full-stack institutional **Campus Placement Management System** 
 
 ---
 
+## CodeZero Assessment
+
+PlaceTrack includes a five-activity CodeZero development assessment covering: (1) Codebase Analysis, (2) Feature Exploration, (3) Recruiter Notification Deep-Link Bug Fix, (4) Scheduled Drive Date Feature in Student My Applications, and (5) Read-Only Code Review and Testing Analysis. The full assessment, including accurate attribution and verification scope, is available in [CODEZERO_ASSESSMENT.md](CODEZERO_ASSESSMENT.md).
+
+This assessment distinguishes CodeZero-assisted implementation and review work from project-owner approval, review of reported test/build results, and personal inspection of feature views. Sequenced screenshots for Activities 1–5 have been added under `docs/screenshots/codezero/`.
+
+### What I Learned and How CodeZero Helped Me
+
+Working through the five PlaceTrack activities with CodeZero strengthened how I approach and maintain an existing codebase rather than only writing new code from scratch:
+
+- **Understanding a MERN Architecture Systematically:** During Activity 1, using CodeZero in read-only mode helped me map how React 19 + Vite, Express routes and middleware, Mongoose schemas, and JWT/RBAC rules fit together across the repository before touching any code.
+- **Tracing Multi-Portal Workflows End-to-End:** In Activity 2, following the placement application flow across the Student, Recruiter, and TPO/Admin portals clarified how UI actions, eligibility checks, backend validation, and MongoDB persistence connect in practice.
+- **Diagnosing Root Causes Before Fixing Bugs:** In Activity 3, instead of guessing at a UI patch, CodeZero helped trace the recruiter notification deep-link failure back to paginated list lookups in `Applicants.jsx`. Seeing the full request path made it clear why a minimal fallback using the already-fetched record resolved the issue safely.
+- **Coordinating Frontend, Backend, and Documentation in Feature Work:** While adding scheduled placement-drive dates in Activity 4, CodeZero helped ensure consistency across the Mongoose projection (`application.controller.js`), UTC date formatting (`formatters.js`), desktop/mobile/modal UI (`Applications.jsx`), `docs/API_REFERENCE.md`, and test coverage—which I then approved, reviewed via reported test/build outputs, and personally inspected in the UI.
+- **Code Review, Risk Awareness, and Testing Discipline:** Through Activity 5's read-only review, I saw how reviewing existing code uncovers subtle defects (such as the student deep-link pagination gaps in `Applications.jsx` and `Opportunities.jsx`), scalability bottlenecks, and gaps in test coverage before changes reach users.
+
+Overall, CodeZero was most valuable as a structured pair-analysis aid—helping me read unfamiliar code paths faster, evaluate edge cases across layers, and make targeted, well-tested changes while keeping all architectural decisions, approvals, and inspections under my own review.
+
+### Visual Evidence
+
+Screenshots for Activities 1–5 were exported cleanly into repository image files (duplicate captures excluded and activity attribution preserved).
+
+#### Activity 1 — Codebase Analysis
+- **Evidence Summary:** Read-only repository analysis covering PlaceTrack's React/Vite frontend architecture, Node.js/Express backend architecture, five Mongoose models, and student, recruiter, and TPO portal workflows.
+
+1. **Read-Only Repository Analysis Prompt:**
+   ![CodeZero Activity 1 - Repository Analysis Prompt](docs/screenshots/codezero/activity1-01-prompt.png)
+2. **Frontend Architecture Analysis (React & Vite):**
+   ![CodeZero Activity 1 - Frontend Architecture](docs/screenshots/codezero/activity1-02-frontend-architecture.png)
+3. **Backend Architecture Analysis (Node.js & Express):**
+   ![CodeZero Activity 1 - Backend Architecture](docs/screenshots/codezero/activity1-03-backend-architecture.png)
+4. **MongoDB Database Structure & Mongoose Models:**
+   ![CodeZero Activity 1 - MongoDB Models](docs/screenshots/codezero/activity1-04-mongodb-models.png)
+5. **Student, Recruiter & TPO Portal Workflows:**
+   ![CodeZero Activity 1 - Portal Workflows](docs/screenshots/codezero/activity1-05-portal-workflows.png)
+
+#### Activity 2 — Feature Exploration
+- **Evidence Summary:** End-to-end read-only trace of the student placement application workflow covering drive discovery, eligibility evaluation, submission validation, duplicate prevention, MongoDB `Application` storage, and recruiter applicant review.
+
+1. **Feature Exploration Prompt (Student Placement Workflow):**
+   ![CodeZero Activity 2 - Feature Exploration Prompt](docs/screenshots/codezero/activity2-01-prompt.jpg)
+2. **Drive Discovery & Frontend Fetching (`Opportunities.jsx`):**
+   ![CodeZero Activity 2 - Drive Discovery and Fetch](docs/screenshots/codezero/activity2-02-drives-discovery-fetch.png)
+3. **Eligibility Evaluation Engine (`eligibility.service.js`):**
+   ![CodeZero Activity 2 - Eligibility Calculation](docs/screenshots/codezero/activity2-03-eligibility-calculation.png)
+4. **Student Application Submission Handler (`handleConfirmApply`):**
+   ![CodeZero Activity 2 - Student Submission](docs/screenshots/codezero/activity2-04-student-submission.png)
+5. **Backend Validation & Duplicate Prevention (`applyToDrive`):**
+   ![CodeZero Activity 2 - Backend Validation](docs/screenshots/codezero/activity2-05-backend-validation.png)
+6. **MongoDB Application Schema & Pipeline Storage:**
+   ![CodeZero Activity 2 - MongoDB Application Storage](docs/screenshots/codezero/activity2-06-mongodb-storage.png)
+7. **Recruiter Applicant Loading & Status Access (`Applicants.jsx`):**
+   ![CodeZero Activity 2 - Recruiter Applicant Review](docs/screenshots/codezero/activity2-07-recruiter-review.png)
+
+#### Activity 3 — Bug Investigation and Fixing
+- **Evidence Summary:** Root-cause trace, targeted fix, and `7/7` verification for the recruiter notification deep-link pagination defect affecting applicants outside page 1 (`frontend/src/pages/recruiter/Applicants.jsx` and `backend/tests/phase22_notification_center.test.js`).
+
+1. **Bug Investigation & Pagination Root Cause:**
+   ![CodeZero Activity 3 - Bug Investigation](docs/screenshots/codezero/activity3-01-bug-investigation.jpg)
+2. **Targeted Fix Implementation & Suite Execution:**
+   ![CodeZero Activity 3 - Fix Execution](docs/screenshots/codezero/activity3-02-fix-execution.png)
+3. **Verification Summary (`7/7` Phase 22 Checks & Build):**
+   ![CodeZero Activity 3 - Verification Summary](docs/screenshots/codezero/activity3-03-verification-summary.jpg)
+
+#### Activity 4 — Feature Development
+- **Evidence Summary:** Implementation of scheduled placement-drive date visibility across the backend projection, UTC formatter, and Student My Applications UI (`frontend/src/pages/student/Applications.jsx`), alongside reported `30/30` student application, `12/12` Phase 23, and Vite build verification.
+
+1. **Implementation & Verification Summary (5 Approved Files & Suite Results):**
+   ![CodeZero Activity 4 - Implementation and Verification](docs/screenshots/codezero/activity4-01-implementation-verification.jpg)
+2. **Student My Applications Live View (`SCHEDULED DRIVE DATE` Column):**
+   ![CodeZero Activity 4 - My Applications Scheduled Drive Date UI](docs/screenshots/codezero/activity4-02-my-applications-ui.png)
+
+#### Activity 5 — Code Review and Testing
+- **Evidence Summary:** Read-only code quality, security, and workflow review covering overall findings, positive security controls, both distinct student deep-link pagination defects (`Applications.jsx` and `Opportunities.jsx`), security/scalability tables, test coverage observations, and recommended improvements (no tests executed during this activity).
+
+1. **Overall Code Review Summary & Positive Findings (Sections 1–2):**
+   ![CodeZero Activity 5 - Overall Summary and Positive Findings](docs/screenshots/codezero/activity5-01-overall-summary-positive.png)
+2. **Student Notification Deep-Link Findings (`Applications.jsx` & `Opportunities.jsx`, Section 3):**
+   ![CodeZero Activity 5 - Student Notification Deep-Link Findings](docs/screenshots/codezero/activity5-02-student-deep-link-findings.png)
+3. **Security Findings & Additional Code-Review Findings Tables (Sections 4–5):**
+   ![CodeZero Activity 5 - Security and Code Review Findings](docs/screenshots/codezero/activity5-03-security-and-code-review.png)
+4. **Test Coverage Observations & Recommended Improvements (Sections 6–7):**
+   ![CodeZero Activity 5 - Test Coverage and Recommendations](docs/screenshots/codezero/activity5-04-test-coverage-recommendations.jpg)
+
+---
+
 ## System Architecture
 
 ```mermaid
