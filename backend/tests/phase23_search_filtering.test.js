@@ -30,7 +30,7 @@ import adminRoutes from '../routes/admin.routes.js';
 import notificationRoutes from '../routes/notification.routes.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 import { generateToken } from '../utils/jwt.js';
-import { formatScheduledDriveDate } from '../../frontend/src/utils/formatters.js';
+import { formatScheduledDriveDate, getSafeWebsiteUrl } from '../../frontend/src/utils/formatters.js';
 
 const TEST_DB_URI = 'mongodb://127.0.0.1:27017/placetrack_phase23_test';
 
@@ -140,6 +140,7 @@ async function runPhase23Tests() {
     const compAlpha = await Company.create({
       recruiter: recAlpha._id,
       companyName: 'Alpha Systems',
+      website: 'https://alpha-systems.example.com',
       industry: 'Software',
       location: 'Pune',
       verificationStatus: 'verified'
@@ -147,6 +148,7 @@ async function runPhase23Tests() {
     const compBeta = await Company.create({
       recruiter: recBeta._id,
       companyName: 'Beta Cloud',
+      website: 'acme-invalid-url.com',
       industry: 'Cloud',
       location: 'Bengaluru',
       verificationStatus: 'verified'
@@ -154,6 +156,7 @@ async function runPhase23Tests() {
     const compPending = await Company.create({
       recruiter: recPending._id,
       companyName: 'Gamma Pending',
+      website: '   ',
       industry: 'Fintech',
       location: 'Mumbai',
       verificationStatus: 'pending'
@@ -556,6 +559,36 @@ async function runPhase23Tests() {
       await p.goto(`${baseUrl}/admin/companies`, { waitUntil: 'networkidle' });
       await p.selectOption('select[aria-label="Sort companies"]', 'name_desc');
       await p.waitForSelector('text=Gamma Pending', { timeout: 8000 });
+
+      // Website link icon visibility rules across desktop/mobile & inspect modal
+      assert(
+        getSafeWebsiteUrl(null) === null &&
+        getSafeWebsiteUrl('') === null &&
+        getSafeWebsiteUrl('   ') === null &&
+        getSafeWebsiteUrl('acme-invalid-url.com') === null &&
+        getSafeWebsiteUrl('javascript:alert(1)') === null &&
+        getSafeWebsiteUrl('https://alpha-systems.example.com') === 'https://alpha-systems.example.com',
+        'getSafeWebsiteUrl must allow only valid HTTP/HTTPS URLs'
+      );
+      const validAlphaWebsiteLinks = await p.locator('a[href="https://alpha-systems.example.com"][target="_blank"][rel="noopener noreferrer"]').count();
+      assert(validAlphaWebsiteLinks === 2, `Expected desktop + mobile safe links for Alpha Systems, got ${validAlphaWebsiteLinks}`);
+      assert(
+        (await p.locator('a[aria-label="Open Beta Cloud website"]').count()) === 0 &&
+        (await p.locator('a[aria-label="Open Gamma Pending website"]').count()) === 0,
+        'Companies with invalid or blank website URLs must not render open-website icons'
+      );
+      await p.locator('table tr', { hasText: 'Beta Cloud' }).locator('button:has-text("Inspect")').click();
+      await p.waitForSelector('[role="dialog"]', { timeout: 5000 });
+      assert((await p.locator('[role="dialog"] a').count()) === 0, 'Invalid website URL must not render as an anchor in Inspect modal');
+      await p.click('[role="dialog"] button:has-text("Close")');
+
+      await p.locator('table tr', { hasText: 'Alpha Systems' }).locator('button:has-text("Inspect")').click();
+      await p.waitForSelector('[role="dialog"]', { timeout: 5000 });
+      assert(
+        (await p.locator('[role="dialog"] a[href="https://alpha-systems.example.com"][target="_blank"][rel="noopener noreferrer"]').count()) === 1,
+        'Valid website URL must render safely inside Inspect modal'
+      );
+      await p.click('[role="dialog"] button:has-text("Close")');
 
       await p.goto(`${baseUrl}/admin/drives`, { waitUntil: 'networkidle' });
       await p.fill('input[aria-label="Filter drives by location"]', 'Hyderabad');

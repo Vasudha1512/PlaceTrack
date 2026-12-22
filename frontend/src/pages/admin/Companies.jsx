@@ -4,7 +4,7 @@ import useDebouncedValue from '../../hooks/useDebouncedValue';
 import useEscapeKey from '../../hooks/useEscapeKey';
 import adminService from '../../services/admin.service';
 import ActiveFilterBar from '../../components/common/ActiveFilterBar';
-import { formatDate } from '../../utils/formatters';
+import { formatDate, getSafeWebsiteUrl } from '../../utils/formatters';
 import {
   Building2,
   Search,
@@ -391,6 +391,7 @@ const Companies = () => {
                     const recruiter = company.recruiter || {};
                     const rp = recruiter.recruiterProfile || {};
                     const initials = getInitials(company.companyName);
+                    const safeWebsite = getSafeWebsiteUrl(company.website);
                     return (
                       <tr key={company._id} className="hover:bg-slate-50/60 transition">
                         <td className="px-6 py-4">
@@ -401,11 +402,12 @@ const Companies = () => {
                             <div>
                               <div className="font-bold text-slate-900 flex items-center gap-1.5">
                                 <span>{company.companyName}</span>
-                                {company.website && (
+                                {safeWebsite && (
                                   <a
-                                    href={company.website}
+                                    href={safeWebsite}
                                     target="_blank"
                                     rel="noopener noreferrer"
+                                    aria-label={`Open ${company.companyName} website`}
                                     className="text-slate-400 hover:text-blue-600 transition"
                                     title="Open website"
                                   >
@@ -480,6 +482,7 @@ const Companies = () => {
                 const recruiter = company.recruiter || {};
                 const rp = recruiter.recruiterProfile || {};
                 const initials = getInitials(company.companyName);
+                const safeWebsite = getSafeWebsiteUrl(company.website);
                 return (
                   <div key={company._id} className="p-4 space-y-3">
                     <div className="flex items-start justify-between gap-3">
@@ -490,11 +493,13 @@ const Companies = () => {
                         <div>
                           <div className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
                             <span>{company.companyName}</span>
-                            {company.website && (
+                            {safeWebsite && (
                               <a
-                                href={company.website}
+                                href={safeWebsite}
                                 target="_blank"
                                 rel="noopener noreferrer"
+                                aria-label={`Open ${company.companyName} website`}
+                                title="Open website"
                                 className="text-slate-400 hover:text-blue-600 transition"
                               >
                                 <ExternalLink className="w-3 h-3" />
@@ -641,11 +646,23 @@ const Companies = () => {
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/60">
                   <span className="text-[10px] text-slate-400 uppercase font-semibold block">Corporate Website</span>
                   <span className="font-bold text-slate-800 mt-0.5 block truncate">
-                    {selectedCompany.website ? (
-                      <a href={selectedCompany.website} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
-                        {selectedCompany.website}
-                      </a>
-                    ) : 'Not Specified'}
+                    {(() => {
+                      const safeSelectedWebsite = getSafeWebsiteUrl(selectedCompany.website);
+                      if (safeSelectedWebsite) {
+                        return (
+                          <a
+                            href={safeSelectedWebsite}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-blue-600 hover:underline max-w-full"
+                          >
+                            <span className="truncate">{safeSelectedWebsite}</span>
+                            <ExternalLink className="w-3 h-3 flex-shrink-0" />
+                          </a>
+                        );
+                      }
+                      return selectedCompany.website?.trim() || 'Not Specified';
+                    })()}
                   </span>
                 </div>
               </div>

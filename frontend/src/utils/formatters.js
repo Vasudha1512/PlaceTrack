@@ -114,3 +114,25 @@ export const formatApplicationStatus = (status) => {
   if (!status) return 'Applied';
   return APPLICATION_STATUS_LABELS[status] || String(status).replace(/_/g, ' ');
 };
+
+/**
+ * Validate and return a safe external HTTP/HTTPS website URL, or null when missing/invalid.
+ * Prevents whitespace-only, non-HTTP(S), or relative strings from rendering broken anchors.
+ * @param {string} rawUrl
+ * @returns {string|null}
+ */
+export const getSafeWebsiteUrl = (rawUrl) => {
+  if (typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (!parsed.hostname || (!parsed.hostname.includes('.') && parsed.hostname !== 'localhost')) {
+      return null;
+    }
+    return trimmed;
+  } catch {
+    return null;
+  }
+};
