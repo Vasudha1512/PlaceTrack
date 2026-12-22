@@ -218,6 +218,53 @@ async function runPhase22Tests() {
     assert(applyRes.status === 201, 'Student 1 apply must succeed');
     const app1Id = applyRes.data.data._id;
 
+    const targetApplication = await Application.findById(app1Id);
+    targetApplication.appliedAt = new Date(Date.now() - 60000);
+    await targetApplication.save();
+
+    const additionalApplicants = await Promise.all(
+      Array.from({ length: 10 }, (_, idx) =>
+        User.create({
+          email: `extra-student-${idx + 1}@p22.test`,
+          password: 'Password@123!',
+          role: 'student',
+          isActive: true,
+          isEmailVerified: true,
+          studentProfile: {
+            fullName: `Extra Applicant ${idx + 1}`,
+            rollNumber: `CS-P22-${String(idx + 3).padStart(2, '0')}`,
+            department: 'Computer Science & Engineering',
+            graduationYear: 2026,
+            CGPA: 8.0,
+            backlogs: 0,
+            skills: ['React']
+          }
+        })
+      )
+    );
+    await Promise.all(
+      additionalApplicants.map((student, idx) =>
+        Application.create({
+          student: student._id,
+          placementDrive: driveId,
+          applicationStatus: 'applied',
+          appliedAt: new Date(Date.now() + idx + 1)
+        })
+      )
+    );
+
+    const recruiterFirstPage = await apiFetch(
+      `/api/v1/applications/recruiter?driveId=${driveId}&page=1&limit=10&sort=newest`,
+      rec1Token
+    );
+    assert(
+      recruiterFirstPage.status === 200 &&
+        recruiterFirstPage.data.data.length === 10 &&
+        recruiterFirstPage.data.pagination.total >= 11 &&
+        !recruiterFirstPage.data.data.some((application) => String(application._id) === String(app1Id)),
+      'Target application must be outside the recruiter newest-first first page'
+    );
+
     // Recruiter 1 updates Student 1 to under_review -> notifies Student 1
     await apiFetch(`/api/v1/applications/${app1Id}/status`, rec1Token, {
       method: 'PATCH',
@@ -369,6 +416,10 @@ async function runPhase22Tests() {
       await p.locator('div[role="dialog"] button', { hasText: 'New Applicant: Meera Nair' }).first().click();
       await p.waitForURL('**/recruiter/applicants*', { timeout: 8000 });
       await p.waitForSelector('text=Recruitment Status Progression', { timeout: 8000 });
+      const openedApplicantName = await p
+        .locator('[role="dialog"][aria-label="Applicant review and status update"] h3')
+        .textContent();
+      assert(openedApplicantName?.trim() === 'Meera Nair', 'Expected the deep-linked applicant review modal to show Meera Nair');
       await p.click('button:has-text("Close")');
 
       // Verify Recruiter Dashboard linked activity renders without duplicates

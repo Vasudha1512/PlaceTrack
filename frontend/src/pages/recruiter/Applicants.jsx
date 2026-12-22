@@ -68,6 +68,7 @@ const Applicants = () => {
   const [company, setCompany] = useState(null);
   const [selectedDriveId, setSelectedDriveId] = useState('all');
   const [applications, setApplications] = useState([]);
+  const [deepLinkedApplication, setDeepLinkedApplication] = useState(null);
   const [loading, setLoading] = useState(true);
   const [metaReady, setMetaReady] = useState(false);
   const [error, setError] = useState(null);
@@ -141,10 +142,21 @@ const Applicants = () => {
 
           let paramDriveId = searchParams.get('driveId');
           const paramAppId = searchParams.get('applicationId');
-          if (!paramDriveId && paramAppId) {
+          if (paramAppId) {
             const appRes = await applicationService.getApplicationById(paramAppId).catch(() => null);
-            const resolvedDriveId = appRes?.data?.placementDrive?._id || appRes?.data?.placementDrive;
-            if (resolvedDriveId) paramDriveId = String(resolvedDriveId);
+            const linkedApplication =
+              appRes?.success &&
+              appRes.data &&
+              String(appRes.data._id) === String(paramAppId)
+                ? appRes.data
+                : null;
+
+            if (linkedApplication) {
+              setDeepLinkedApplication(linkedApplication);
+              const resolvedDriveId =
+                linkedApplication.placementDrive?._id || linkedApplication.placementDrive;
+              if (!paramDriveId && resolvedDriveId) paramDriveId = String(resolvedDriveId);
+            }
           }
 
           if (paramDriveId && driveList.some(d => d._id === paramDriveId)) {
@@ -214,7 +226,17 @@ const Applicants = () => {
 
           const paramAppId = searchParams.get('applicationId');
           if (paramAppId) {
-            const match = list.find((a) => String(a._id) === String(paramAppId));
+            const isDeepLinkedApplication =
+              deepLinkedApplication &&
+              String(deepLinkedApplication._id) === String(paramAppId) &&
+              (selectedDriveId === 'all' ||
+                String(
+                  deepLinkedApplication.placementDrive?._id ||
+                  deepLinkedApplication.placementDrive
+                ) === String(selectedDriveId));
+            const match =
+              list.find((a) => String(a._id) === String(paramAppId)) ||
+              (isDeepLinkedApplication ? deepLinkedApplication : null);
             if (match) {
               handleOpenStatusModal(match);
               const next = new URLSearchParams(searchParams);
@@ -241,6 +263,7 @@ const Applicants = () => {
     metaReady,
     company,
     drives.length,
+    deepLinkedApplication,
     selectedDriveId,
     statusFilter,
     debouncedSearch,
