@@ -22,17 +22,19 @@ const AdminLogin = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [validationErrors, setValidationErrors] = useState({});
   const [serverError, setServerError] = useState('');
+  const [demoQuickFillActive, setDemoQuickFillActive] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const { login, logout } = useAuth();
+  const { login, demoLogin, logout } = useAuth();
   const navigate = useNavigate();
 
-  const demoEmail = import.meta.env.VITE_DEMO_ADMIN_EMAIL;
-  const demoPassword = import.meta.env.VITE_DEMO_ADMIN_PASSWORD;
-  const showDemoHelper =
+  const localDemoEmail = import.meta.env.VITE_DEMO_ADMIN_EMAIL;
+  const localDemoPassword = import.meta.env.VITE_DEMO_ADMIN_PASSWORD;
+  const hasLocalDemoCredentials =
     import.meta.env.DEV &&
     import.meta.env.VITE_ENABLE_DEMO === 'true' &&
-    Boolean(demoEmail && demoPassword);
+    Boolean(localDemoEmail && localDemoPassword);
+  const showDemoHelper = hasLocalDemoCredentials || !import.meta.env.DEV;
 
   const validate = () => {
     const errors = {};
@@ -52,6 +54,7 @@ const AdminLogin = () => {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
+    setDemoQuickFillActive(false);
     if (validationErrors[name]) {
       setValidationErrors(prev => ({ ...prev, [name]: '' }));
     }
@@ -66,7 +69,9 @@ const AdminLogin = () => {
     setServerError('');
 
     try {
-      const user = await login(formData.email.trim(), formData.password);
+      const user = demoQuickFillActive
+        ? await demoLogin('admin')
+        : await login(formData.email.trim(), formData.password);
       if (user.role === 'admin') {
         navigate('/admin/dashboard', { replace: true });
       } else {
@@ -169,20 +174,31 @@ const AdminLogin = () => {
           )}
         </div>
 
-        {/* Demo Account Quick-Fill Helper (Local Demo Mode Only) */}
+        {/* Demo Account Quick-Fill Helper */}
         {showDemoHelper && (
           <div className="p-3 bg-slate-50 border border-slate-200/90 rounded-xl flex items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2 text-slate-600">
               <Sparkles className="w-4 h-4 text-blue-600 flex-shrink-0" />
-              <span className="font-medium text-[11px]">Testing locally?</span>
+              <span className="font-medium text-[11px]">
+                {hasLocalDemoCredentials ? 'Testing locally?' : 'Demo account access'}
+              </span>
             </div>
             <button
               type="button"
               onClick={() => {
-                setFormData({
-                  email: demoEmail,
-                  password: demoPassword
-                });
+                if (hasLocalDemoCredentials) {
+                  setFormData({
+                    email: localDemoEmail,
+                    password: localDemoPassword
+                  });
+                  setDemoQuickFillActive(false);
+                } else {
+                  setFormData({
+                    email: 'admin.demo@placetrack.edu',
+                    password: '••••••••••••'
+                  });
+                  setDemoQuickFillActive(true);
+                }
                 setValidationErrors({});
                 setServerError('');
               }}

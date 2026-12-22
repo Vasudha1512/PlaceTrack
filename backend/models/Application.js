@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { createScopedModel } from '../config/dbContext.js';
 
 const applicationSchema = new mongoose.Schema({
   student: {
@@ -46,7 +47,7 @@ applicationSchema.index({ applicationStatus: 1, appliedAt: -1 });
 applicationSchema.index({ appliedAt: -1 });
 applicationSchema.index({ student: 1, appliedAt: -1 });
 
-const Application = mongoose.model('Application', applicationSchema);
+const Application = createScopedModel('Application', applicationSchema);
 
 export default Application;
 

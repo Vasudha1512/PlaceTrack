@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { createScopedModel } from '../config/dbContext.js';
 
 const placementDriveSchema = new mongoose.Schema({
   company: {
@@ -116,7 +117,7 @@ placementDriveSchema.index({ eligibleDepartments: 1, minimumCGPA: 1 });
 placementDriveSchema.index({ jobType: 1, jobLocation: 1 });
 placementDriveSchema.index({ requiredSkills: 1 });
 
-const PlacementDrive = mongoose.model('PlacementDrive', placementDriveSchema);
+const PlacementDrive = createScopedModel('PlacementDrive', placementDriveSchema);
 
 export default PlacementDrive;
 

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { createScopedModel } from '../config/dbContext.js';
 
 const companySchema = new mongoose.Schema({
   companyName: {
@@ -57,7 +58,7 @@ companySchema.index({ recruiter: 1, verificationStatus: 1 });
 companySchema.index({ verificationStatus: 1, createdAt: -1 });
 companySchema.index({ companyName: 'text', description: 'text', industry: 'text' });
 
-const Company = mongoose.model('Company', companySchema);
+const Company = createScopedModel('Company', companySchema);
 
 export default Company;
 

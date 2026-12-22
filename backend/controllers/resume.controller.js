@@ -7,6 +7,7 @@ import Application from '../models/Application.js';
 import { errorResponse, successResponse } from '../utils/apiResponse.js';
 import { INTERNAL_RESUME_PATH_REGEX, buildInternalResumePath } from '../utils/sanitize.js';
 import { ensureCandidateResumePdf } from '../services/resumeGenerator.service.js';
+import { getActiveDatabaseName } from '../config/dbContext.js';
 
 /**
  * @desc    View or download a candidate's generated PDF resume
@@ -74,7 +75,7 @@ export const getStudentResumePdf = async (req, res, next) => {
     }
 
     const { filePath, downloadFilename } = await ensureCandidateResumePdf(student, {
-      dbName: mongoose.connection.name
+      dbName: getActiveDatabaseName()
     });
 
     const pdfBuffer = await fs.promises.readFile(filePath);
@@ -110,7 +111,7 @@ export const generateMyResume = async (req, res, next) => {
     }
 
     const { downloadFilename } = await ensureCandidateResumePdf(student, {
-      dbName: mongoose.connection.name,
+      dbName: getActiveDatabaseName(),
       force: true
     });
 

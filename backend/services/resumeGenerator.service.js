@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import PDFDocument from 'pdfkit';
 import mongoose from 'mongoose';
+import { getActiveDatabaseName } from '../config/dbContext.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,7 +29,7 @@ const COLORS = {
  * @returns {string}
  */
 export const getSafeDbNamespace = (dbName) => {
-  const raw = String(dbName || mongoose.connection?.name || 'placetrack').trim();
+  const raw = String(dbName || getActiveDatabaseName() || 'placetrack').trim();
   const clean = raw.replace(/[^a-zA-Z0-9_-]/g, '_');
   return clean || 'placetrack';
 };

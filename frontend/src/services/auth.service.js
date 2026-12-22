@@ -39,6 +39,15 @@ export const authService = {
   },
 
   /**
+   * Start an isolated passwordless demo session for a permitted role
+   * @param {'student'|'recruiter'|'admin'} role
+   */
+  async demoLogin(role) {
+    const response = await api.post('/v1/auth/demo-login', { role });
+    return response.data;
+  },
+
+  /**
    * Request a password recovery email
    * @param {string} email
    */

@@ -5,6 +5,7 @@ import {
   verifyEmail,
   resendVerification,
   login,
+  demoLogin,
   forgotPassword,
   resetPassword,
   getMe,
@@ -75,7 +76,21 @@ const authMeRateLimiter = rateLimit({
   }
 });
 
+export const createDemoLoginRateLimiter = (maxRequests = 20) =>
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: maxRequests,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      success: false,
+      message: 'Too many demo login attempts from this IP address. Please wait 15 minutes before trying again.',
+      timestamp: new Date().toISOString()
+    }
+  });
+
 const loginRateLimiter = createLoginRateLimiter(10);
+const demoLoginRateLimiter = createDemoLoginRateLimiter(20);
 const registerRateLimiter = createRegisterRateLimiter();
 const resendVerificationRateLimiter = createEmailActionRateLimiter(5);
 const forgotPasswordRateLimiter = createEmailActionRateLimiter(5);
@@ -86,6 +101,7 @@ router.post('/register', registerRateLimiter, register);
 router.post('/verify-email', tokenVerificationRateLimiter, verifyEmail);
 router.post('/resend-verification', resendVerificationRateLimiter, resendVerification);
 router.post('/login', loginRateLimiter, login);
+router.post('/demo-login', demoLoginRateLimiter, demoLogin);
 router.post('/forgot-password', forgotPasswordRateLimiter, forgotPassword);
 router.post('/reset-password', tokenVerificationRateLimiter, resetPassword);
 router.post('/logout', logout);

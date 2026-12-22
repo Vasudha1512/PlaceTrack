@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import { createScopedModel } from '../config/dbContext.js';
 
 const studentProfileSchema = new mongoose.Schema({
   fullName: {
@@ -194,6 +195,6 @@ userSchema.methods.toJSON = function () {
   return obj;
 };
 
-const User = mongoose.model('User', userSchema);
+const User = createScopedModel('User', userSchema);
 
 export default User;

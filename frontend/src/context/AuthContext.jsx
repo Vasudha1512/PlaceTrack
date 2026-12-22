@@ -68,6 +68,26 @@ export const AuthProvider = ({ children }) => {
     }
   }, []);
 
+  const demoLogin = useCallback(async (role) => {
+    setError(null);
+    try {
+      const response = await authService.demoLogin(role);
+      if (response.success && response.token && response.user) {
+        setToken(response.token);
+        setUser(response.user);
+        localStorage.setItem('placetrack_token', response.token);
+        localStorage.setItem('placetrack_user', JSON.stringify(response.user));
+        return response.user;
+      } else {
+        throw new Error(response.message || 'Demo login failed.');
+      }
+    } catch (err) {
+      const message = err.response?.data?.message || err.message || 'Demo login failed.';
+      setError(message);
+      throw new Error(message);
+    }
+  }, []);
+
   const register = useCallback(async (userData) => {
     setError(null);
     try {
@@ -123,6 +143,7 @@ export const AuthProvider = ({ children }) => {
     error,
     isAuthenticated: !!token && !!user,
     login,
+    demoLogin,
     register,
     logout,
     updateUser,

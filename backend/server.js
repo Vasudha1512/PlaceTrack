@@ -12,6 +12,7 @@ import applicationRoutes from './routes/application.routes.js';
 import adminRoutes from './routes/admin.routes.js';
 import notificationRoutes from './routes/notification.routes.js';
 import resumeRoutes from './routes/resume.routes.js';
+import { resolveRequestDbScopeMiddleware } from './middleware/dbScope.middleware.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 // Load environment variables
@@ -69,6 +70,7 @@ app.use(cors({
 
 app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: true, limit: '100kb' }));
+app.use(resolveRequestDbScopeMiddleware);
 
 // Root welcome route (minimal in production)
 app.get('/', (req, res) => {

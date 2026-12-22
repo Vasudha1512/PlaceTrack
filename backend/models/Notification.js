@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { createScopedModel } from '../config/dbContext.js';
 
 export const NOTIFICATION_TYPES = [
   'company_submitted',
@@ -85,6 +86,6 @@ notificationSchema.index(
   }
 );
 
-const Notification = mongoose.model('Notification', notificationSchema);
+const Notification = createScopedModel('Notification', notificationSchema);
 
 export default Notification;

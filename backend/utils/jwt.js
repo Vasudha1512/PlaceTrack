@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { DEMO_DB_NAME, extractMongoDatabaseName } from '../config/dbContext.js';
 
 const DEV_FALLBACK_SECRET = 'placetrack_jwt_development_secret_key_2026';
 
@@ -48,10 +49,16 @@ export const validateProductionSecurityConfig = () => {
     throw new Error('FATAL: DEMO_MODE=true is strictly prohibited when NODE_ENV=production.');
   }
 
-  // 3. Ensure production never connects to the demo database
+  // 3. Ensure production primary connection never points to the demo database
   const mongoUri = process.env.MONGODB_URI || '';
-  if (mongoUri.includes('placetrack_demo')) {
+  if (mongoUri.includes(DEMO_DB_NAME) || extractMongoDatabaseName(mongoUri) === DEMO_DB_NAME) {
     throw new Error('FATAL: Production MONGODB_URI must not point to the placetrack_demo database.');
+  }
+
+  // 4. If optional secondary demo URI is configured in production, it must target strictly placetrack_demo
+  const demoMongoUri = (process.env.DEMO_MONGODB_URI || '').trim();
+  if (demoMongoUri && extractMongoDatabaseName(demoMongoUri) !== DEMO_DB_NAME) {
+    throw new Error('FATAL: Production DEMO_MONGODB_URI must point exclusively to the placetrack_demo database.');
   }
 
   // 4. Validate production CORS configuration

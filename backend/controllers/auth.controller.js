@@ -3,6 +3,13 @@ import { generateToken } from '../utils/jwt.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import { escapeRegex, isValidHttpUrl, validatePasswordStrength } from '../utils/sanitize.js';
 import {
+  DB_SCOPES,
+  DEMO_DB_NAME,
+  getActiveDatabaseName,
+  isDemoDbReady,
+  runInDbScope
+} from '../config/dbContext.js';
+import {
   generateSecureToken,
   hashToken,
   isSmtpConfigured,
@@ -638,6 +645,110 @@ export const getMe = async (req, res) => {
   return successResponse(res, 200, 'Current user profile retrieved.', req.user);
 };
 
+const ALLOWED_DEMO_ROLES = ['student', 'recruiter', 'admin'];
+
+const DEMO_ACCOUNT_BY_ROLE = Object.freeze({
+  student: 'student.demo@placetrack.edu',
+  recruiter: 'recruiter.demo@techcorp.com',
+  admin: 'admin.demo@placetrack.edu'
+});
+
+const DEMO_JWT_EXPIRES_IN = '2h';
+
+/**
+ * @desc    Passwordless, role-scoped authentication for isolated placetrack_demo accounts
+ * @route   POST /api/v1/auth/demo-login
+ * @access  Public (Enabled strictly when secondary placetrack_demo connection is active)
+ */
+export const demoLogin = async (req, res, next) => {
+  try {
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+      return errorResponse(res, 400, 'Demo login requires a valid role payload.');
+    }
+
+    const bodyKeys = Object.keys(req.body);
+    if (bodyKeys.length !== 1 || bodyKeys[0] !== 'role') {
+      return errorResponse(
+        res,
+        400,
+        'Demo login accepts only a target role and rejects account identifiers or credentials.'
+      );
+    }
+
+    const requestedRole = typeof req.body.role === 'string' ? req.body.role.trim() : '';
+    if (!ALLOWED_DEMO_ROLES.includes(requestedRole)) {
+      return errorResponse(
+        res,
+        400,
+        "Invalid demo role specified. Allowed roles are 'student', 'recruiter', or 'admin'."
+      );
+    }
+
+    if (!isDemoDbReady()) {
+      return errorResponse(
+        res,
+        503,
+        'Demo login is currently unavailable because the isolated demo database is not connected.'
+      );
+    }
+
+    return await runInDbScope(DB_SCOPES.DEMO, async () => {
+      if (getActiveDatabaseName() !== DEMO_DB_NAME) {
+        return errorResponse(res, 403, 'Demo authentication requires an isolated demo database connection.');
+      }
+
+      const targetEmail = DEMO_ACCOUNT_BY_ROLE[requestedRole];
+      const matchedUsers = await User.find({ email: targetEmail }).limit(2);
+
+      if (!matchedUsers || matchedUsers.length === 0) {
+        return errorResponse(
+          res,
+          404,
+          `Demo account for role '${requestedRole}' was not found in the demo database.`
+        );
+      }
+
+      if (matchedUsers.length > 1) {
+        return errorResponse(res, 409, 'Ambiguous demo account records detected. Demo login aborted.');
+      }
+
+      const user = matchedUsers[0];
+      if (user.role !== requestedRole) {
+        return errorResponse(res, 403, 'Demo account role mismatch. Login aborted safely.');
+      }
+
+      if (user.isEmailVerified === false) {
+        return errorResponse(res, 403, 'Demo account email is not verified.');
+      }
+
+      if (!user.isActive) {
+        return errorResponse(res, 403, 'Demo account is deactivated.');
+      }
+
+      const token = generateToken(
+        {
+          id: user._id,
+          role: user.role,
+          tokenVersion: user.tokenVersion ?? 0,
+          isDemoSession: true,
+          dbScope: DB_SCOPES.DEMO
+        },
+        DEMO_JWT_EXPIRES_IN
+      );
+
+      return res.status(200).json({
+        success: true,
+        message: 'Demo login successful.',
+        timestamp: new Date().toISOString(),
+        token,
+        user
+      });
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 /**
  * @desc    Logout user
  * @route   POST /api/v1/auth/logout
@@ -658,6 +769,7 @@ export default {
   verifyEmail,
   resendVerification,
   login,
+  demoLogin,
   forgotPassword,
   resetPassword,
   getMe,

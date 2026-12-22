@@ -7,6 +7,7 @@ import { evaluateEligibility } from '../services/eligibility.service.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import { escapeRegex, isValidResumeUrl, INTERNAL_RESUME_PATH_REGEX } from '../utils/sanitize.js';
 import { ensureCandidateResumePdf } from '../services/resumeGenerator.service.js';
+import { getActiveDatabaseName } from '../config/dbContext.js';
 
 const STANDARD_DEPARTMENTS = [
   'Computer Science & Engineering',
@@ -173,7 +174,7 @@ export const updateStudentProfile = async (req, res, next) => {
 
     // Keep cached generated ATS PDF synchronized with latest profile edits
     if (INTERNAL_RESUME_PATH_REGEX.test(String(user.studentProfile?.resumeUrl || '').trim())) {
-      await ensureCandidateResumePdf(user, { dbName: mongoose.connection.name });
+      await ensureCandidateResumePdf(user, { dbName: getActiveDatabaseName() });
     }
 
     const safeUser = user.toJSON();
