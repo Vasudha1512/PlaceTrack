@@ -32,7 +32,28 @@ CodeZero was used to explore the complete PlaceTrack repository and analyse:
 - Student, recruiter, and TPO workflows
 - Existing documentation and testing organization
 
-This activity produced repository understanding for later feature exploration and implementation work. Five sequenced screenshots from this session are saved in `docs/screenshots/codezero/` (`activity1-01-prompt.png` through `activity1-05-portal-workflows.png`).
+This activity produced repository understanding for later feature exploration and implementation work. Five sequenced screenshots from this session are saved in `docs/screenshots/codezero/` (`activity1-01-prompt.png` through `activity1-05-portal-workflows.png`):
+
+1. **Read-Only Repository Analysis Prompt:**
+   Demonstrates the initial read-only CodeZero prompt requesting an explanation of PlaceTrack's MERN architecture, models, RBAC, and portal workflows.
+
+   ![CodeZero Activity 1 - Repository Analysis Prompt](docs/screenshots/codezero/activity1-01-prompt.png)
+2. **Frontend Architecture Analysis (React & Vite):**
+   Shows the analyzed React 19, Vite, Tailwind CSS v4, React Router v7, Axios, and role-based layout structure (`StudentLayout`, `RecruiterLayout`, `AdminLayout`).
+
+   ![CodeZero Activity 1 - Frontend Architecture](docs/screenshots/codezero/activity1-02-frontend-architecture.png)
+3. **Backend Architecture Analysis (Node.js & Express):**
+   Shows the Express 4 entry point (`server.js`), MongoDB connector, routes, controllers, models, middleware, and security startup configuration.
+
+   ![CodeZero Activity 1 - Backend Architecture](docs/screenshots/codezero/activity1-03-backend-architecture.png)
+4. **MongoDB Database Structure & Mongoose Models:**
+   Shows the mapped table of PlaceTrack's five Mongoose models (`User`, `Company`, `PlacementDrive`, `Application`, `Notification`) and schema relationships.
+
+   ![CodeZero Activity 1 - MongoDB Models](docs/screenshots/codezero/activity1-04-mongodb-models.png)
+5. **Student, Recruiter & TPO Portal Workflows:**
+   Shows the portal workflow breakdown covering student navigation, service/route integration, and eligibility service checkpoints.
+
+   ![CodeZero Activity 1 - Portal Workflows](docs/screenshots/codezero/activity1-05-portal-workflows.png)
 
 ## 4. Activity 2 — Feature Exploration
 
@@ -46,7 +67,36 @@ CodeZero was used to trace the student placement application workflow from drive
 - Recruiter applicant review
 - Application status updates
 
-Seven sequenced screenshots from this session are saved in `docs/screenshots/codezero/` (`activity2-01-prompt.jpg` and `activity2-02-drives-discovery-fetch.png` through `activity2-07-recruiter-review.png`).
+Seven sequenced screenshots from this session are saved in `docs/screenshots/codezero/` (`activity2-01-prompt.jpg` and `activity2-02-drives-discovery-fetch.png` through `activity2-07-recruiter-review.png`):
+
+1. **Feature Exploration Prompt (Student Placement Application Workflow):**
+   Shows the read-only Activity 2 prompt asking CodeZero to trace drive viewing, eligibility, submission, MongoDB persistence, recruiter review, and notifications.
+
+   ![CodeZero Activity 2 - Feature Exploration Prompt](docs/screenshots/codezero/activity2-01-prompt.jpg)
+2. **Drive Discovery & Frontend Fetching (`Opportunities.jsx`):**
+   Shows how the Student Opportunities page filters/paginates approved drives, fetches existing applications, and handles notification `?driveId=` parameters.
+
+   ![CodeZero Activity 2 - Drive Discovery and Fetch](docs/screenshots/codezero/activity2-02-drives-discovery-fetch.png)
+3. **Eligibility Evaluation Engine (`eligibility.service.js`):**
+   Shows how `evaluateEligibility(student, drive)` evaluates drive status, approval, deadline, `User.studentProfile`, and `PlacementDrive` criteria.
+
+   ![CodeZero Activity 2 - Eligibility Calculation](docs/screenshots/codezero/activity2-03-eligibility-calculation.png)
+4. **Student Application Submission Handler (`handleConfirmApply`):**
+   Shows the frontend confirmation handler calling `POST /api/v1/applications/:driveId` behind `protect` and `authorize('student')`.
+
+   ![CodeZero Activity 2 - Student Submission](docs/screenshots/codezero/activity2-04-student-submission.png)
+5. **Backend Validation & Duplicate Prevention (`applyToDrive`):**
+   Shows the 11-step backend controller validation order checking company verification, deadline, duplicate submission, eligibility, and resume snapshot.
+
+   ![CodeZero Activity 2 - Backend Validation](docs/screenshots/codezero/activity2-05-backend-validation.png)
+6. **MongoDB Application Schema & Pipeline Storage:**
+   Shows stored `Application` document references, timestamps, and the multi-stage recruitment pipeline (`applied -> under_review -> shortlisted -> selected`).
+
+   ![CodeZero Activity 2 - MongoDB Application Storage](docs/screenshots/codezero/activity2-06-mongodb-storage.png)
+7. **Recruiter Applicant Loading & Status Access (`Applicants.jsx`):**
+   Shows how the Recruiter Applicants page loads company metadata, scoped drives, and `GET /api/v1/applications/recruiter`.
+
+   ![CodeZero Activity 2 - Recruiter Applicant Review](docs/screenshots/codezero/activity2-07-recruiter-review.png)
 
 ## 5. Activity 3 — Bug Investigation and Fixing
 
@@ -64,7 +114,20 @@ The implementation was approved and completed as a targeted change. The reported
 - Targeted notification suite: **7/7 checks passed**
 - Frontend production build: **passed**
 
-Three sequenced screenshots from this activity are saved in `docs/screenshots/codezero/` (`activity3-01-bug-investigation.jpg`, `activity3-02-fix-execution.png`, and `activity3-03-verification-summary.jpg`).
+Three sequenced screenshots from this activity are saved in `docs/screenshots/codezero/` (`activity3-01-bug-investigation.jpg`, `activity3-02-fix-execution.png`, and `activity3-03-verification-summary.jpg`):
+
+1. **Bug Investigation & Pagination Root Cause:**
+   Demonstrates the trace showing why clicking recruiter `"New Applicant"` notifications failed to open the modal for applications outside the newest 10 on page 1.
+
+   ![CodeZero Activity 3 - Bug Investigation](docs/screenshots/codezero/activity3-01-bug-investigation.jpg)
+2. **Targeted Fix Implementation & Suite Execution:**
+   Shows the execution trace editing `Applicants.jsx` and `phase22_notification_center.test.js`, running `npm --prefix frontend run build`, and executing the Phase 22 test suite.
+
+   ![CodeZero Activity 3 - Fix Execution](docs/screenshots/codezero/activity3-02-fix-execution.png)
+3. **Verification Summary (`7/7` Phase 22 Checks & Build Pass):**
+   Shows the final verification summary confirming the regression test (`>10` applications), modal deep-link fallback, frontend build, and `7/7` Phase 22 pass.
+
+   ![CodeZero Activity 3 - Verification Summary](docs/screenshots/codezero/activity3-03-verification-summary.jpg)
 
 ## 6. Activity 4 — Feature Development
 
@@ -88,7 +151,16 @@ The scheduled date was designed to appear in the desktop table, mobile cards, an
 
 The Phase 23 result was an earlier feature-development result. It is not a result of Activity 5.
 
-Two screenshots from this activity are saved in `docs/screenshots/codezero/` (`activity4-01-implementation-verification.jpg` and `activity4-02-my-applications-ui.png`).
+Two screenshots from this activity are saved in `docs/screenshots/codezero/` (`activity4-01-implementation-verification.jpg` and `activity4-02-my-applications-ui.png`):
+
+1. **Implementation & Verification Summary (5 Approved Files & Suite Results):**
+   Shows the exact five modified files, UTC `formatScheduledDriveDate()` `"Not scheduled"` handling, `Vite 6.4.6 / 2,203 modules` build pass, `30/30` student application pass, and `12/12` Phase 23 pass.
+
+   ![CodeZero Activity 4 - Implementation and Verification](docs/screenshots/codezero/activity4-01-implementation-verification.jpg)
+2. **Student My Applications Live View (`SCHEDULED DRIVE DATE` Column):**
+   Shows the live Student My Applications desktop table displaying the new `SCHEDULED DRIVE DATE` column (`Not scheduled`) alongside `APPLIED DATE`.
+
+   ![CodeZero Activity 4 - My Applications Scheduled Drive Date UI](docs/screenshots/codezero/activity4-02-my-applications-ui.png)
 
 ## 7. Activity 5 — Code Review and Testing
 
@@ -105,7 +177,24 @@ No fixes were implemented during this activity. The review was read-only, and no
 
 The targeted notification suite passed in Activity 3 and the student/Phase 23 suites passed in Activity 4 must not be attributed to Activity 5.
 
-Four sequenced screenshots from this read-only review are saved in `docs/screenshots/codezero/` (`activity5-01-overall-summary-positive.png`, `activity5-02-student-deep-link-findings.png`, `activity5-03-security-and-code-review.png`, and `activity5-04-test-coverage-recommendations.jpg`).
+Four sequenced screenshots from this read-only review are saved in `docs/screenshots/codezero/` (`activity5-01-overall-summary-positive.png`, `activity5-02-student-deep-link-findings.png`, `activity5-03-security-and-code-review.png`, and `activity5-04-test-coverage-recommendations.jpg`):
+
+1. **Overall Code Review Summary & Positive Findings (Sections 1–2):**
+   Shows the overall architectural evaluation and verified security/RBAC positives from the read-only review.
+
+   ![CodeZero Activity 5 - Overall Summary and Positive Findings](docs/screenshots/codezero/activity5-01-overall-summary-positive.png)
+2. **Student Notification Deep-Link Findings (`Applications.jsx` & `Opportunities.jsx`, Section 3):**
+   Shows the two distinct confirmed student deep-link pagination defects (`?applicationId=...` and `?driveId=...`) documented in the review.
+
+   ![CodeZero Activity 5 - Student Notification Deep-Link Findings](docs/screenshots/codezero/activity5-02-student-deep-link-findings.png)
+3. **Security Findings & Additional Code-Review Findings Tables (Sections 4–5):**
+   Shows the documented security observations (`localStorage` JWT risk, stateless logout lifetime) and controller sorting/query scalability findings.
+
+   ![CodeZero Activity 5 - Security and Code Review Findings](docs/screenshots/codezero/activity5-03-security-and-code-review.png)
+4. **Test Coverage Observations & Recommended Improvements (Sections 6–7):**
+   Shows test coverage observations (citing an earlier Phase 23 `12/12` run without executing tests in Activity 5) and six recommended follow-up improvements.
+
+   ![CodeZero Activity 5 - Test Coverage and Recommendations](docs/screenshots/codezero/activity5-04-test-coverage-recommendations.jpg)
 
 ## 8. Review, Inspection, and Attribution
 
@@ -130,7 +219,7 @@ Sequenced screenshots for Activities 1–5 have been exported to `docs/screensho
 - **Activity 4:** `activity4-01-implementation-verification.jpg`, `activity4-02-my-applications-ui.png`
 - **Activity 5:** `activity5-01-overall-summary-positive.png`, `activity5-02-student-deep-link-findings.png`, `activity5-03-security-and-code-review.png`, `activity5-04-test-coverage-recommendations.jpg`
 
-All exported evidence is linked directly in `README.md` (`docs/screenshots/codezero/`).
+All exported evidence is embedded directly in both `README.md` and this assessment document (`docs/screenshots/codezero/`).
 
 ## 10. Limitations
 
