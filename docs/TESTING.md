@@ -1,7 +1,7 @@
 # PlaceTrack — Testing & Verification Guide
 
 All commands below were verified directly against the current repository:
-- **Regression Suites:** **23 suites / 351 automated checks passed, 0 failures**
+- **Regression Suites:** **24 suites / 364 automated checks passed, 0 failures**
 - **Frontend Production Build (`npm run build:frontend`):** Passed (**Vite 6.4.6**, **2,203 modules**, exit code `0`)
 - **Dependency Audit (`npm audit`):** **`0` vulnerabilities** reported across root, `backend/`, and `frontend/`
 - **Static Repository Audit:** **`0` missing relative imports**, **`0` broken documentation links**, and **`0` missing npm script targets**
@@ -21,7 +21,7 @@ All commands below were verified directly against the current repository:
 
 ---
 
-## 2. Verified 23-Suite Test Matrix (Run from Repository Root)
+## 2. Verified 24-Suite Test Matrix (Run from Repository Root)
 
 ### Core Backend & Portal API Suites (`158` checks across `7` suites)
 ```powershell
@@ -43,8 +43,9 @@ node backend/tests/security_auth_audit.test.js                 # 13 checks — R
 node backend/tests/phase34_auth_reliability.test.js            # 6 checks  — Student/Recruiter/Admin auth, dev no-SMTP preview, SMTP 503 rollback & 5-viewport UI
 ```
 
-### Workflow, Demo Showcase, Analytics, Filtering, Resume & Integration Suites (`101` checks across `9` suites)
+### Workflow, Eligibility, Demo Showcase, Analytics, Filtering, Resume & Integration Suites (`114` checks across `10` suites)
 ```powershell
+node backend/tests/eligibility_visibility.test.js             # 13 checks — Any-one required skill matching, normalization, default All Approved visibility & expired Application Closed handling (Playwright)
 node backend/tests/phase18_workflow_foundation.test.js         # 16 checks — Drive approval workflow, 5-stage applications & notification APIs
 node backend/tests/phase19_frontend_workflow.test.js           # 10 checks — Three-portal Playwright workflow integration & UI approvals
 node backend/tests/verify_demo_showcase.js                     # 19 checks — placetrack_demo data consistency, analytics & primary DB preservation (requires seeded placetrack_demo)

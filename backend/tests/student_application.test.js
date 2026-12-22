@@ -229,7 +229,7 @@ async function runStudentApplicationTestSuite() {
     eligibleDepartments: ['Information Technology'],
     minimumCGPA: 7.0,
     maximumBacklogs: 0,
-    requiredSkills: ['React', 'Go', 'Kubernetes'],
+    requiredSkills: ['Go', 'Kubernetes'],
     package: '18 LPA',
     jobLocation: 'Remote',
     applicationDeadline: futureDeadline,

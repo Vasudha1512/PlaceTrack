@@ -358,11 +358,16 @@ async function runPhase19Suite() {
       await p.waitForURL('**/student/dashboard', { timeout: 10000 });
 
       await p.goto(`${baseUrl}/student/opportunities`, { waitUntil: 'networkidle' });
-      await p.waitForSelector('text=Eligible Only', { timeout: 8000 });
+      await p.waitForSelector('text=Full Stack Product Engineer', { timeout: 8000 });
+      await p.waitForSelector('text=Ineligible', { timeout: 5000 });
+
+      // Eligible Only is OFF by default; clicking it hides the ineligible drive
+      await p.click('button:has-text("Eligible Only")');
+      await p.waitForSelector('text=No Placement Drives Found', { timeout: 5000 });
       const visibleEligible = await p.locator('text=Full Stack Product Engineer').count();
       assert(visibleEligible === 0, 'Ineligible student should not see drive when Eligible Only is active');
 
-      // Toggle to all approved drives and confirm Apply is blocked
+      // Toggle back to All Approved and confirm Apply is blocked
       await p.click('button:has-text("All Approved")');
       await p.waitForSelector('text=Full Stack Product Engineer', { timeout: 8000 });
       await p.waitForSelector('text=Ineligible', { timeout: 5000 });

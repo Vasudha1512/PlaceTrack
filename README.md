@@ -258,7 +258,7 @@ Business events (company submission/verification, drive submission/approval/reje
 
 Latest verified automated local results:
 
-- **Regression Suites:** **23 suites / 351 checks passed, 0 failures** (executed against isolated disposable test databases with `placetrack` preserved and read-only `placetrack_demo` verification).
+- **Regression Suites:** **24 suites / 364 checks passed, 0 failures** (executed against isolated disposable test databases with `placetrack` preserved and read-only `placetrack_demo` verification).
 - **Frontend Production Build (`npm run build:frontend`):** Passed — **Vite 6.4.6**, **2,203 modules** transformed, exit code `0`.
 - **Dependency Security Audit (`npm audit`):** **0 reported vulnerabilities** across root, `backend/`, and `frontend/`.
 - **Static Repository Audit:** **0 missing relative imports**, **0 broken documentation links**, and **0 missing npm script targets**.
@@ -272,7 +272,8 @@ node backend/tests/email_verification_password_reset.test.js
 node backend/tests/security_auth_audit.test.js
 node backend/tests/phase34_auth_reliability.test.js
 
-# 3. Workflow, demo showcase, analytics, notification, filtering, resume & integration suites (9 suites)
+# 3. Workflow, eligibility, demo showcase, analytics, notification, filtering, resume & integration suites (10 suites)
+node backend/tests/eligibility_visibility.test.js
 node backend/tests/phase18_workflow_foundation.test.js
 node backend/tests/phase19_frontend_workflow.test.js
 node backend/tests/verify_demo_showcase.js
@@ -303,7 +304,7 @@ Complete testing matrix and database isolation notes: **[docs/TESTING.md](docs/T
 
 ### Security & Dependency Audit Status
 Implemented controls (`bcryptjs`, `HS256` JWT + `tokenVersion` revocation, email verification, RBAC, rate limiters, CORS allowlist, headers, regex/CSV sanitization, private resume storage) are detailed in **[docs/SECURITY.md](docs/SECURITY.md)**.
-- **Dependency & Verification Status (Latest Audit):** `npm audit` reports **`0` known vulnerabilities** across root, `backend/` (`mongoose@9.13.6`, `mongodb@7.9.1`, `nodemon`/`minimatch` removed and replaced with native `node --watch`), and `frontend/` (`vite@6.4.6`). Local automated verification passes **23 regression suites (`351` checks)** and clean `vite build` (`2,203` modules); external SMTP relay delivery and live cloud deployment remain unverified until staging/production configuration.
+- **Dependency & Verification Status (Latest Audit):** `npm audit` reports **`0` known vulnerabilities** across root, `backend/` (`mongoose@9.13.6`, `mongodb@7.9.1`, `nodemon`/`minimatch` removed and replaced with native `node --watch`), and `frontend/` (`vite@6.4.6`). Local automated verification passes **24 regression suites (`364` checks)** and clean `vite build` (`2,203` modules); external SMTP relay delivery and live cloud deployment remain unverified until staging/production configuration.
 
 ### Current Limitations
 - No direct student custom PDF binary upload (`multipart/form-data`); resumes use profile-derived PDFKit generation or external `http(s)` links.

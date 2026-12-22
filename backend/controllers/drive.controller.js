@@ -372,7 +372,7 @@ export const getDrives = async (req, res, next) => {
           obj.myApplicationStatus = appStatusByDrive.get(drive._id.toString()) || null;
 
           if (eligibilityFilter === 'eligible' && !obj.eligibility.eligible) continue;
-          if (eligibilityFilter === 'ineligible' && obj.eligibility.eligible) continue;
+          if (eligibilityFilter === 'ineligible' && obj.eligibility.criteriaEligible) continue;
           if (appStatusFilter === 'not_applied' && obj.myApplicationStatus !== null) continue;
           if (appStatusFilter && appStatusFilter !== 'not_applied' && obj.myApplicationStatus !== appStatusFilter) continue;
         }

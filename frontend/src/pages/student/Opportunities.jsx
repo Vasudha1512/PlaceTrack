@@ -26,7 +26,8 @@ import {
   X, 
   Check, 
   Sparkles,
-  ArrowUpDown
+  ArrowUpDown,
+  Clock
 } from 'lucide-react';
 
 const STANDARD_DEPARTMENTS = [
@@ -54,7 +55,7 @@ const Opportunities = () => {
   const [skillsFilter, setSkillsFilter] = useState('');
   const [selectedDepartment, setSelectedDepartment] = useState('All Departments');
   const [selectedJobType, setSelectedJobType] = useState('all');
-  const [eligibilityStatus, setEligibilityStatus] = useState('eligible');
+  const [eligibilityStatus, setEligibilityStatus] = useState('all');
   const [applicationStatusFilter, setApplicationStatusFilter] = useState('all');
   const [sortBy, setSortBy] = useState('deadline');
   const [page, setPage] = useState(1);
@@ -432,8 +433,8 @@ const Opportunities = () => {
           {/* Eligibility Segmented Pills */}
           <div className="inline-flex items-center p-1 bg-slate-100/80 rounded-lg border border-slate-200/70 text-xs font-semibold">
             {[
-              { value: 'eligible', label: 'Eligible Only' },
               { value: 'all', label: 'All Approved' },
+              { value: 'eligible', label: 'Eligible Only' },
               { value: 'ineligible', label: 'Ineligible Only' }
             ].map((opt) => (
               <button
@@ -549,7 +550,17 @@ const Opportunities = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {drives.map((drive) => {
               const existingApplication = getDriveApplication(drive._id);
-              const isDeadlinePassed = drive.applicationDeadline && new Date(drive.applicationDeadline) < new Date();
+              const isDeadlinePassed = Boolean(
+                drive.eligibility?.isDeadlinePassed ||
+                (drive.applicationDeadline && new Date(drive.applicationDeadline) < new Date())
+              );
+              const isCriteriaEligible = drive.eligibility
+                ? (drive.eligibility.criteriaEligible ?? drive.eligibility.eligible)
+                : true;
+              const primaryCriteriaReason =
+                drive.eligibility?.criteriaReasons?.[0] ||
+                drive.eligibility?.reasons?.[0] ||
+                'Criteria Not Met';
 
             return (
               <div 
@@ -580,12 +591,12 @@ const Opportunities = () => {
                       {drive.eligibility && (
                         <span
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
-                            drive.eligibility.eligible
+                            isCriteriaEligible
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : 'bg-rose-50 text-rose-700 border-rose-200'
                           }`}
                         >
-                          {drive.eligibility.eligible ? 'Eligible' : 'Ineligible'}
+                          {isCriteriaEligible ? 'Eligible' : 'Ineligible'}
                         </span>
                       )}
                     </div>
@@ -629,21 +640,22 @@ const Opportunities = () => {
                 </div>
 
                 {/* Footer Controls */}
-                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
-                  <div>
+                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
                     {existingApplication ? (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
                         <Check className="w-3 h-3" />
                         Status: {existingApplication.applicationStatus.replace('_', ' ').toUpperCase()}
                       </span>
-                    ) : drive.eligibility && !drive.eligibility.eligible ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600">
-                        <XCircle className="w-3 h-3" />
-                        {drive.eligibility.reasons?.[0] || 'Criteria Not Met'}
-                      </span>
                     ) : isDeadlinePassed ? (
-                      <span className="text-[11px] font-semibold text-rose-600">
-                        Deadline Passed
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                        <Clock className="w-3 h-3 text-amber-600" />
+                        Application Closed
+                      </span>
+                    ) : drive.eligibility && !isCriteriaEligible ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600">
+                        <XCircle className="w-3 h-3 flex-shrink-0" />
+                        <span className="truncate">{primaryCriteriaReason}</span>
                       </span>
                     ) : (
                       <span className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
@@ -771,13 +783,24 @@ const Opportunities = () => {
                   <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700">
                     {eligibilityError}
                   </div>
-                ) : eligibilityData ? (
+                ) : eligibilityData ? (() => {
+                  const modalDeadlinePassed = Boolean(
+                    eligibilityData.isDeadlinePassed ||
+                    (selectedDrive.applicationDeadline && new Date(selectedDrive.applicationDeadline) < new Date())
+                  );
+                  const modalCriteriaEligible = eligibilityData.criteriaEligible ?? eligibilityData.eligible;
+                  const criteriaFailureReasons = eligibilityData.criteriaReasons?.length
+                    ? eligibilityData.criteriaReasons
+                    : (modalDeadlinePassed ? [] : eligibilityData.reasons || []);
+                  const hasMatchedSkill = (eligibilityData.matchedSkills?.length || 0) > 0;
+
+                  return (
                   <div className="space-y-3">
-                    <div className="flex items-center gap-2">
-                      {eligibilityData.eligible ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {modalCriteriaEligible ? (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                           <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                          Eligible to Apply
+                          {modalDeadlinePassed ? 'Eligible (Academic & Skill Criteria Met)' : 'Eligible to Apply'}
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
@@ -785,15 +808,28 @@ const Opportunities = () => {
                           Not Eligible for this Drive
                         </span>
                       )}
+
+                      {modalDeadlinePassed && (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                          <Clock className="w-3.5 h-3.5 text-rose-600" />
+                          Application Closed
+                        </span>
+                      )}
                     </div>
 
-                    {!eligibilityData.eligible && eligibilityData.reasons?.length > 0 && (
+                    {modalDeadlinePassed && (
+                      <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 font-medium">
+                        The application deadline for this drive has passed, so new submissions are closed.
+                      </div>
+                    )}
+
+                    {!modalCriteriaEligible && criteriaFailureReasons.length > 0 && (
                       <div className="space-y-1 pt-1">
                         <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
                           Ineligibility Reasons:
                         </span>
                         <ul className="list-disc pl-5 text-xs text-slate-600 space-y-1">
-                          {eligibilityData.reasons.map((reason, idx) => (
+                          {criteriaFailureReasons.map((reason, idx) => (
                             <li key={idx}>{reason}</li>
                           ))}
                         </ul>
@@ -806,7 +842,7 @@ const Opportunities = () => {
                         <span className="text-[11px] font-semibold text-slate-500 block mb-1">
                           Matched Skills ({eligibilityData.matchedSkills?.length || 0}):
                         </span>
-                        {eligibilityData.matchedSkills?.length > 0 ? (
+                        {hasMatchedSkill ? (
                           <div className="flex flex-wrap gap-1">
                             {eligibilityData.matchedSkills.map((s, idx) => (
                               <span key={idx} className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded text-[10px] font-semibold">
@@ -815,29 +851,42 @@ const Opportunities = () => {
                             ))}
                           </div>
                         ) : (
-                          <span className="text-slate-400 text-[11px]">None specified / matched</span>
+                          <span className="text-slate-400 text-[11px]">
+                            {(eligibilityData.missingSkills?.length || 0) === 0 ? 'No specific skills required' : 'None matched'}
+                          </span>
                         )}
                       </div>
 
                       <div>
                         <span className="text-[11px] font-semibold text-slate-500 block mb-1">
-                          Missing Required Skills ({eligibilityData.missingSkills?.length || 0}):
+                          {hasMatchedSkill
+                            ? `Other Listed Skills (${eligibilityData.missingSkills?.length || 0})`
+                            : `Missing Required Skills (${eligibilityData.missingSkills?.length || 0})`}
+                          :
                         </span>
                         {eligibilityData.missingSkills?.length > 0 ? (
                           <div className="flex flex-wrap gap-1">
                             {eligibilityData.missingSkills.map((s, idx) => (
-                              <span key={idx} className="px-2 py-0.5 bg-rose-50 text-rose-700 border border-rose-200 rounded text-[10px] font-semibold">
-                                ✗ {s}
+                              <span
+                                key={idx}
+                                className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                                  hasMatchedSkill
+                                    ? 'bg-slate-100 text-slate-600 border-slate-200'
+                                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                                }`}
+                              >
+                                {hasMatchedSkill ? s : `✗ ${s}`}
                               </span>
                             ))}
                           </div>
                         ) : (
-                          <span className="text-emerald-600 text-[11px] font-medium">All required skills satisfied</span>
+                          <span className="text-emerald-600 text-[11px] font-medium">All required skills matched</span>
                         )}
                       </div>
                     </div>
                   </div>
-                ) : null}
+                  );
+                })() : null}
               </div>
 
               {/* Key Position Metrics */}
@@ -964,7 +1013,18 @@ const Opportunities = () => {
                     <CheckCircle2 className="w-4 h-4 text-blue-600" />
                     Already Applied
                   </span>
-                ) : (selectedDrive.approvalStatus && selectedDrive.approvalStatus !== 'approved') || !eligibilityData?.eligible ? (
+                ) : Boolean(
+                    eligibilityData?.isDeadlinePassed ||
+                    (selectedDrive.applicationDeadline && new Date(selectedDrive.applicationDeadline) < new Date())
+                  ) ? (
+                  <button
+                    disabled
+                    title="Application deadline for this drive has passed"
+                    className="px-4 py-2 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg cursor-not-allowed"
+                  >
+                    Application Closed
+                  </button>
+                ) : (selectedDrive.approvalStatus && selectedDrive.approvalStatus !== 'approved') || !(eligibilityData?.criteriaEligible ?? eligibilityData?.eligible) ? (
                   <button
                     disabled
                     title={

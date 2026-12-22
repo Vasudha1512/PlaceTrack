@@ -259,21 +259,32 @@ export const getStudentEligibility = async (req, res, next) => {
     }
 
     const reasons = [...result.reasons];
+    const criteriaReasons = [...result.criteriaReasons];
+    let companyVerified = true;
     if (!companyDoc) {
-      reasons.unshift('Associated company record is missing or no longer valid.');
+      companyVerified = false;
+      const msg = 'Associated company record is missing or no longer valid.';
+      reasons.unshift(msg);
+      criteriaReasons.unshift(msg);
     } else if (companyDoc.verificationStatus !== 'verified') {
-      reasons.unshift(
+      companyVerified = false;
+      const msg =
         companyDoc.verificationStatus === 'rejected'
           ? 'Associated company has been rejected by the TPO and cannot accept applications.'
-          : 'Associated company is pending TPO verification and cannot accept applications yet.'
-      );
+          : 'Associated company is pending TPO verification and cannot accept applications yet.';
+      reasons.unshift(msg);
+      criteriaReasons.unshift(msg);
     }
 
     return successResponse(res, 200, 'Eligibility evaluated successfully.', {
       driveId: drive._id,
       jobTitle: drive.jobTitle,
       company: companyDoc,
-      eligible: result.eligible && reasons.length === result.reasons.length,
+      eligible: result.eligible && companyVerified,
+      criteriaEligible: result.criteriaEligible && companyVerified,
+      criteriaReasons,
+      isDeadlinePassed: result.isDeadlinePassed,
+      applicationClosed: result.applicationClosed || !companyVerified,
       reasons,
       matchedSkills: result.matchedSkills,
       missingSkills: result.missingSkills
