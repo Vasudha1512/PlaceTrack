@@ -79,7 +79,7 @@ Protected APIs require header `Authorization: Bearer <jwt>` (tokens in query str
 | Method | Endpoint | Auth | Role | Purpose |
 |---|---|---|---|---|
 | `POST` | `/api/v1/applications/:driveId` | Protected | `student` | Submit eligibility-verified application & snapshot `resumeUrl` (`409` on duplicate) |
-| `GET` | `/api/v1/applications/me` | Protected | `student` | Paginated list of student's own applications with search/status filters |
+| `GET` | `/api/v1/applications/me` | Protected | `student` | Paginated list of student's own applications with search/status filters; populated placement-drive details include optional `driveDate` (`null`/missing when not scheduled) |
 | `GET` | `/api/v1/applications/recruiter` | Protected | `recruiter` | Paginated applicants across drives owned by the authenticated recruiter's company |
 | `GET` | `/api/v1/applications/:id` | Protected | Student owner \| Owning Recruiter \| Admin | Get single application details |
 | `PATCH` | `/api/v1/applications/:id/status` | Protected | `recruiter` (owner) \| `admin` | Advance application (`applied` -> `under_review` -> `shortlisted` -> `selected` / `rejected`) |

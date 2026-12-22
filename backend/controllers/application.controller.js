@@ -206,7 +206,7 @@ export const getMyApplications = async (req, res, next) => {
       Application.find(query)
         .populate({
           path: 'placementDrive',
-          select: 'jobTitle package jobLocation jobType applicationDeadline status approvalStatus company',
+          select: 'jobTitle package jobLocation jobType applicationDeadline driveDate status approvalStatus company',
           populate: {
             path: 'company',
             select: 'companyName logo location'

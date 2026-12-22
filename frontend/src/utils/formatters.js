@@ -42,6 +42,23 @@ export const formatDate = (date) => {
 };
 
 /**
+ * Format a placement drive's scheduled date without timezone day shifts.
+ * @param {string|Date} date
+ * @returns {string} Formatted scheduled date or "Not scheduled"
+ */
+export const formatScheduledDriveDate = (date) => {
+  if (!date) return 'Not scheduled';
+  const parsed = new Date(date);
+  if (isNaN(parsed.getTime())) return 'Not scheduled';
+  return parsed.toLocaleDateString('en-US', {
+    timeZone: 'UTC',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric'
+  });
+};
+
+/**
  * Format exact date and time for detailed notification/activity inspection
  * @param {string|Date} date
  * @returns {string}

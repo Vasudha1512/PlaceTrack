@@ -30,6 +30,7 @@ import adminRoutes from '../routes/admin.routes.js';
 import notificationRoutes from '../routes/notification.routes.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 import { generateToken } from '../utils/jwt.js';
+import { formatScheduledDriveDate } from '../../frontend/src/utils/formatters.js';
 
 const TEST_DB_URI = 'mongodb://127.0.0.1:27017/placetrack_phase23_test';
 
@@ -225,6 +226,7 @@ async function runPhase23Tests() {
         maximumBacklogs: 0,
         requiredSkills: ['React', 'TypeScript'],
         applicationDeadline: new Date(Date.now() + 10 * dayMs),
+        driveDate: new Date('2027-01-15T00:00:00.000Z'),
         status: 'active',
         approvalStatus: 'approved'
       },
@@ -370,6 +372,23 @@ async function runPhase23Tests() {
     // 04: Student My Applications — Search, status filter, sort newest vs oldest, isolation
     const myAppSearch = await apiFetch('/api/v1/applications/me?search=Alpha', aaravToken);
     assert(myAppSearch.data.data.length === 1 && myAppSearch.data.data[0]._id === String(app1._id), 'MyApps company search failed');
+    assert(
+      myAppSearch.data.data[0].placementDrive.driveDate &&
+        new Date(myAppSearch.data.data[0].placementDrive.driveDate).toISOString() === '2027-01-15T00:00:00.000Z',
+      'MyApps response must include the scheduled drive date'
+    );
+    const myAppMissingDate = await apiFetch('/api/v1/applications/me?search=Beta', aaravToken);
+    assert(
+      myAppMissingDate.data.data.length === 1 &&
+        !myAppMissingDate.data.data[0].placementDrive.driveDate,
+      'MyApps missing drive date must remain absent/null'
+    );
+    assert(
+      formatScheduledDriveDate(null) === 'Not scheduled' &&
+        formatScheduledDriveDate('not-a-date') === 'Not scheduled' &&
+        formatScheduledDriveDate('2027-01-15T00:00:00.000Z') === 'Jan 15, 2027',
+      'Scheduled drive date formatter must handle missing, invalid and valid dates'
+    );
     const myAppOldest = await apiFetch('/api/v1/applications/me?sort=oldest&page=1&limit=1', aaravToken);
     const myAppNewest = await apiFetch('/api/v1/applications/me?sort=newest&page=1&limit=1', aaravToken);
     assert(myAppOldest.data.data[0]._id === String(app1._id) && myAppNewest.data.data[0]._id === String(app2._id), 'MyApps oldest/newest sort failed');
@@ -424,8 +443,11 @@ async function runPhase23Tests() {
     browser = await chromium.launch({ channel: 'chrome', headless: true });
     const baseUrl = `http://127.0.0.1:${FRONTEND_PORT}`;
 
-    const openSession = async (email, portal, viewport = { width: 1440, height: 900 }) => {
-      const ctx = await browser.newContext({ viewport });
+    const openSession = async (email, portal, viewport = { width: 1440, height: 900 }, timezoneId) => {
+      const ctx = await browser.newContext({
+        viewport,
+        ...(timezoneId ? { timezoneId } : {})
+      });
       await ctx.route('http://localhost:5000/**', async (route) => {
         try {
           const targetUrl = route.request().url().replace('http://localhost:5000', `http://127.0.0.1:${BACKEND_PORT}`);
@@ -449,7 +471,12 @@ async function runPhase23Tests() {
 
     // 09: Student Portal UI — Debounced search, clear search, filter eligibility/location, empty + Reset All Filters
     {
-      const { ctx, p } = await openSession(stuAarav.email, 'student');
+      const { ctx, p } = await openSession(
+        stuAarav.email,
+        'student',
+        { width: 1440, height: 900 },
+        'America/Los_Angeles'
+      );
       await p.goto(`${baseUrl}/student/opportunities`, { waitUntil: 'networkidle' });
       await p.waitForSelector('text=Frontend Developer', { timeout: 8000 });
 
@@ -467,12 +494,29 @@ async function runPhase23Tests() {
       await p.waitForSelector('text=Cloud Architect Intern', { timeout: 8000 });
       await p.fill('input[aria-label="Search my applications"]', 'Alpha');
       await p.waitForSelector('text=1 matching application', { timeout: 5000 });
-      await p.click('button[aria-label="Clear applications search"]');
+      await p.waitForSelector('text=Scheduled Drive Date', { timeout: 5000 });
+      await p.waitForSelector('text=Jan 15, 2027', { timeout: 5000 });
+      await p.getByRole('button', { name: 'View Details' }).first().click();
+      await p.waitForSelector('[role="dialog"][aria-label="Application record details"]', { timeout: 5000 });
+      const modalText = await p.locator('[role="dialog"][aria-label="Application record details"]').textContent();
+      assert(modalText.includes('Submission Date:'), 'Application modal must label the submission date separately');
+      assert(modalText.includes('Scheduled Drive Date:'), 'Application modal must label the scheduled drive date separately');
+      assert(modalText.includes('Jan 15, 2027'), 'Application modal must show the scheduled drive date without timezone day shift');
+      await p.click('button[aria-label="Close modal"]');
+
+      await p.fill('input[aria-label="Search my applications"]', 'Beta');
+      await p.waitForSelector('text=1 matching application', { timeout: 5000 });
+      await p.waitForSelector('text=Not scheduled', { timeout: 5000 });
+      await p.fill('input[aria-label="Search my applications"]', '');
       await p.waitForSelector('text=2 matching applications', { timeout: 5000 });
 
       // Mobile viewport check (375x812) — zero horizontal overflow
       await p.setViewportSize({ width: 375, height: 812 });
       await p.waitForTimeout(250);
+      const mobileApplications = p.locator('.md\\:hidden');
+      await mobileApplications.getByText('Scheduled Drive Date', { exact: true }).first().waitFor({ state: 'visible', timeout: 5000 });
+      await mobileApplications.getByText('Jan 15, 2027', { exact: true }).first().waitFor({ state: 'visible', timeout: 5000 });
+      await mobileApplications.getByText('Not scheduled', { exact: true }).first().waitFor({ state: 'visible', timeout: 5000 });
       const overflowStudent = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
       assert(!overflowStudent, 'Student portal overflowed horizontally at 375px');
       await ctx.close();

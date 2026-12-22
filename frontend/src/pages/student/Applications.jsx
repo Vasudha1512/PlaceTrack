@@ -6,7 +6,7 @@ import useEscapeKey from '../../hooks/useEscapeKey';
 import applicationService from '../../services/application.service';
 import studentService from '../../services/student.service';
 import ActiveFilterBar from '../../components/common/ActiveFilterBar';
-import { formatDate } from '../../utils/formatters';
+import { formatDate, formatScheduledDriveDate } from '../../utils/formatters';
 import { accessCandidateResume } from '../../utils/resumeAccess';
 import {
   FileCheck,
@@ -406,6 +406,7 @@ const Applications = () => {
                     <th scope="col" className="px-6 py-3.5">Job Type & Location</th>
                     <th scope="col" className="px-6 py-3.5">Package</th>
                     <th scope="col" className="px-6 py-3.5">Applied Date</th>
+                    <th scope="col" className="px-6 py-3.5">Scheduled Drive Date</th>
                     <th scope="col" className="px-6 py-3.5">Status</th>
                     <th scope="col" className="px-6 py-3.5 text-right">Action</th>
                   </tr>
@@ -441,6 +442,9 @@ const Applications = () => {
                         </td>
                         <td className="px-6 py-4 text-slate-500">
                           {formatDate(app.appliedAt || app.createdAt)}
+                        </td>
+                        <td className="px-6 py-4 text-slate-700 font-medium">
+                          {formatScheduledDriveDate(drive.driveDate)}
                         </td>
                         <td className="px-6 py-4">
                           {getStatusBadge(app.applicationStatus)}
@@ -504,6 +508,10 @@ const Applications = () => {
                     <div>
                       <span className="text-[11px] text-slate-400 block font-medium">Applied Date</span>
                       <span className="text-slate-600">{formatDate(app.appliedAt || app.createdAt)}</span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-slate-400 block font-medium">Scheduled Drive Date</span>
+                      <span className="text-slate-700 font-medium">{formatScheduledDriveDate(drive.driveDate)}</span>
                     </div>
                     <div>
                       <span className="text-[11px] text-slate-400 block font-medium">Job Type</span>
@@ -597,6 +605,12 @@ const Applications = () => {
                   <span className="text-slate-500 font-medium">Submission Date:</span>
                   <span className="font-semibold text-slate-800">
                     {formatDate(selectedApplication.appliedAt || selectedApplication.createdAt)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 font-medium">Scheduled Drive Date:</span>
+                  <span className="font-semibold text-slate-800">
+                    {formatScheduledDriveDate(selectedApplication.placementDrive?.driveDate)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
