@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { DEMO_DB_NAME, extractMongoDatabaseName } from '../config/dbContext.js';
+import { parseConfiguredOrigins } from '../config/cors.js';
 
 const DEV_FALLBACK_SECRET = 'placetrack_jwt_development_secret_key_2026';
 
@@ -61,9 +62,8 @@ export const validateProductionSecurityConfig = () => {
     throw new Error('FATAL: Production DEMO_MONGODB_URI must point exclusively to the placetrack_demo database.');
   }
 
-  // 4. Validate production CORS configuration
-  const clientUrl = process.env.CLIENT_URL || '';
-  const origins = clientUrl.split(',').map((s) => s.trim()).filter(Boolean);
+  // 5. Validate production CORS configuration
+  const origins = parseConfiguredOrigins(process.env.CLIENT_URL || '');
   if (origins.length === 0 || origins.includes('*')) {
     throw new Error(
       'FATAL: CLIENT_URL must explicitly list allowed production origin(s) without wildcards (*).'

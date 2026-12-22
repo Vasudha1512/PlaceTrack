@@ -13,6 +13,7 @@ import adminRoutes from './routes/admin.routes.js';
 import notificationRoutes from './routes/notification.routes.js';
 import resumeRoutes from './routes/resume.routes.js';
 import { resolveRequestDbScopeMiddleware } from './middleware/dbScope.middleware.js';
+import { createCorsOptions } from './config/cors.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 // Load environment variables
@@ -45,28 +46,11 @@ app.use((req, res, next) => {
   next();
 });
 
-// Core CORS Middleware
-const defaultDevOrigins = isProduction
-  ? []
-  : ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:3000'];
-const configuredOrigins = process.env.CLIENT_URL
-  ? process.env.CLIENT_URL.split(',').map((s) => s.trim()).filter(Boolean)
-  : [];
-const allowedOrigins = Array.from(new Set([...defaultDevOrigins, ...configuredOrigins]));
-
-app.use(cors({
-  origin: (origin, callback) => {
-    // Allow requests without Origin header (server-to-server, curl, health checks)
-    if (!origin) {
-      return callback(null, true);
-    }
-    if (allowedOrigins.includes(origin) || (!isProduction && allowedOrigins.includes('*'))) {
-      return callback(null, true);
-    }
-    return callback(new Error(`CORS policy violation: origin ${origin} is not allowed.`));
-  },
-  credentials: true
-}));
+// Core CORS Middleware (runs before body parsers, auth, and route handlers)
+const corsOptions = createCorsOptions({ isProduction, clientUrl: process.env.CLIENT_URL });
+const corsMiddleware = cors(corsOptions);
+app.use(corsMiddleware);
+app.options('*', corsMiddleware);
 
 app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: true, limit: '100kb' }));

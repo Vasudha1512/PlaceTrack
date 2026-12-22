@@ -685,6 +685,7 @@ export const demoLogin = async (req, res, next) => {
     }
 
     if (!isDemoDbReady()) {
+      console.warn('[DEMO LOGIN] Rejected request: isolated placetrack_demo connection is not active.');
       return errorResponse(
         res,
         503,
@@ -694,6 +695,7 @@ export const demoLogin = async (req, res, next) => {
 
     return await runInDbScope(DB_SCOPES.DEMO, async () => {
       if (getActiveDatabaseName() !== DEMO_DB_NAME) {
+        console.warn(`[DEMO LOGIN] Rejected request: resolved DB '${getActiveDatabaseName()}' is not '${DEMO_DB_NAME}'.`);
         return errorResponse(res, 403, 'Demo authentication requires an isolated demo database connection.');
       }
 
@@ -701,6 +703,7 @@ export const demoLogin = async (req, res, next) => {
       const matchedUsers = await User.find({ email: targetEmail }).limit(2);
 
       if (!matchedUsers || matchedUsers.length === 0) {
+        console.warn(`[DEMO LOGIN] Demo account '${targetEmail}' for role '${requestedRole}' missing in '${DEMO_DB_NAME}'.`);
         return errorResponse(
           res,
           404,

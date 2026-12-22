@@ -354,10 +354,17 @@ async function runSuite() {
 
     for (const rc of rolePlaywrightCases) {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-      await ctx.route('http://localhost:5000/**', async (route) => {
-        const url = route.request().url().replace('http://localhost:5000', `http://127.0.0.1:${apiSrv.port}`);
-        const response = await route.fetch({ url });
-        await route.fulfill({ response });
+      await ctx.route('**/api/**', async (route) => {
+        try {
+          const target = new URL(route.request().url());
+          target.protocol = 'http:';
+          target.host = `127.0.0.1:${apiSrv.port}`;
+          const response = await route.fetch({ url: target.toString() });
+          await route.fulfill({ response });
+        } catch (error) {
+  console.error('API interception failed:', error);
+  await route.abort('failed');
+}
       });
 
       const page = await ctx.newPage();
