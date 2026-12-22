@@ -1,0 +1,32 @@
+{
+  "name": "placetrack",
+  "version": "1.0.0",
+  "description": "PlaceTrack - Campus Placement Management System (MERN)",
+  "scripts": {
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:demo": "npm --prefix backend run dev:demo",
+    "start:backend": "npm --prefix backend start",
+    "start:demo": "npm --prefix backend run start:demo",
+    "seed:demo": "npm --prefix backend run seed:demo",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build:frontend": "npm --prefix frontend run build",
+    "test:backend": "npm --prefix backend test",
+    "test:workflow": "node backend/tests/cross_portal_workflow.test.js",
+    "test:e2e": "node backend/tests/playwright_e2e.test.js",
+    "test:all": "npm --prefix backend run test:all && node backend/tests/playwright_e2e.test.js"
+  },
+  "keywords": [
+    "campus-placement",
+    "placetrack",
+    "mern",
+    "react",
+    "express",
+    "mongodb",
+    "node"
+  ],
+  "author": "",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@playwright/test": "^1.58.2"
+  }
+}
