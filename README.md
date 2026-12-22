@@ -303,6 +303,17 @@ PlaceTrack enforces strict database separation:
 - **Production rule:** Demo accounts and seeded companies (E Clerks, TCS, Infosys, Accenture, Capgemini, Wipro; student **Vasudha Ghadi / Vasu Ghadi**; TPO **Adhiraj Jadhav**) are **showcase-only**. Never connect a public production deployment to `placetrack_demo` (`db.js` and `seedDemoData.js` block `DEMO_MODE` in `NODE_ENV=production`).
 - See [DEMO_GUIDE.md](DEMO_GUIDE.md) for demo credentials and walkthrough steps.
 
+### TPO / Admin Authentication & Access Policy
+
+- **Restricted Institutional Access:** TPO/Admin access (`/login/admin` and `/admin/*`) is strictly restricted (`role === 'admin'`). Public registration (`POST /api/v1/auth/register`) only permits `student` or `recruiter` roles and rejects `admin` sign-ups (`HTTP 403`).
+- **Administrator-Managed Provisioning:** Real TPO/Admin accounts are provisioned privately by the platform administrator on the backend (`npm --prefix backend run bootstrap:admin` reading from the git-ignored `backend/.env`). Actual institutional administrator credentials are private and must never be shared publicly.
+- **Role Isolation:** Students and recruiters cannot access the TPO dashboard using their own accounts—signing in with a non-admin role at `/login/admin` terminates the session with an access-denied message, and admin API endpoints enforce `authorize('admin')`.
+- **Evaluator / Demo TPO Access:** Interviewers and evaluators exploring PlaceTrack locally in Demo Mode (`npm run seed:demo` followed by `npm run dev:demo` against `placetrack_demo`) should sign in at `/login/admin` with the designated demo TPO account (**Adhiraj Jadhav**):
+  - **Email:** `admin.demo@placetrack.edu`
+  - **Password:** `DemoAdmin123!`
+  *(When `VITE_ENABLE_DEMO=true` in local development, `/login/admin` also provides a `Fill Demo Credentials` button.)* This demo account is strictly for local demonstration and evaluation—not real institutional administration.
+- **Planned Future Enhancements *(Not Currently Implemented)*:** Self-service onboarding for new institutional TPOs, formal college verification workflows, Super Admin approval, and multi-college support are planned future enhancements and are not part of the current release.
+
 ---
 
 ## Database & API Documentation
