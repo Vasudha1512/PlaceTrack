@@ -18,8 +18,6 @@ const StudentRegister = lazy(() => import('./pages/auth/StudentRegister'));
 const RecruiterLogin = lazy(() => import('./pages/auth/RecruiterLogin'));
 const RecruiterRegister = lazy(() => import('./pages/auth/RecruiterRegister'));
 const AdminLogin = lazy(() => import('./pages/auth/AdminLogin'));
-const VerifyEmail = lazy(() => import('./pages/auth/VerifyEmail'));
-const ResendVerification = lazy(() => import('./pages/auth/ResendVerification'));
 const ForgotPassword = lazy(() => import('./pages/auth/ForgotPassword'));
 const ResetPassword = lazy(() => import('./pages/auth/ResetPassword'));
 
@@ -62,8 +60,6 @@ function App() {
               <Route path="login/recruiter" element={<RecruiterLogin />} />
               <Route path="register/recruiter" element={<RecruiterRegister />} />
               <Route path="login/admin" element={<AdminLogin />} />
-              <Route path="verify-email" element={<VerifyEmail />} />
-              <Route path="resend-verification" element={<ResendVerification />} />
               <Route path="forgot-password" element={<ForgotPassword />} />
               <Route path="reset-password" element={<ResetPassword />} />
               <Route path="*" element={<NotFound />} />

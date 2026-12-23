@@ -96,11 +96,6 @@ async function runTestSuite() {
     });
     const data1 = await res1.json();
     const stuVerifyToken = extractToken('test.student.phase3@placetrack.test');
-    const ver1 = await fetch(`${baseUrl}/api/v1/auth/verify-email`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: stuVerifyToken })
-    });
     const loginAfterReg1 = await fetch(`${baseUrl}/api/v1/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -110,14 +105,14 @@ async function runTestSuite() {
     const pass1 =
       res1.status === 201 &&
       data1.success &&
-      data1.requiresEmailVerification === true &&
-      !data1.token &&
-      ver1.status === 200 &&
+      !data1.requiresEmailVerification &&
+      !!data1.token &&
+      !stuVerifyToken &&
       !!loginData1.token &&
       data1.user.role === 'student' &&
       data1.user.studentProfile.CGPA === 8.8;
     studentToken = loginData1.token;
-    record(1, 'Student registration & email verification', pass1, `HTTP ${res1.status}, Verify HTTP ${ver1.status}`);
+    record(1, 'Student registration without email verification', pass1, `HTTP ${res1.status}, Login HTTP ${loginAfterReg1.status}`);
 
     // ---------------------------------------------------------
     // TEST 2: Recruiter registration
@@ -138,11 +133,6 @@ async function runTestSuite() {
     });
     const data2 = await res2.json();
     const recVerifyToken = extractToken('test.recruiter.phase3@placetrack.test');
-    const ver2 = await fetch(`${baseUrl}/api/v1/auth/verify-email`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: recVerifyToken })
-    });
     const loginAfterReg2 = await fetch(`${baseUrl}/api/v1/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -152,14 +142,14 @@ async function runTestSuite() {
     const pass2 =
       res2.status === 201 &&
       data2.success &&
-      data2.requiresEmailVerification === true &&
-      !data2.token &&
-      ver2.status === 200 &&
+      !data2.requiresEmailVerification &&
+      !!data2.token &&
+      !recVerifyToken &&
       !!loginData2.token &&
       data2.user.role === 'recruiter' &&
       data2.user.recruiterProfile.verificationStatus === 'pending';
     recruiterToken = loginData2.token;
-    record(2, 'Recruiter registration & email verification', pass2, `HTTP ${res2.status}, status=${data2.user?.recruiterProfile?.verificationStatus}`);
+    record(2, 'Recruiter registration without email verification', pass2, `HTTP ${res2.status}, status=${data2.user?.recruiterProfile?.verificationStatus}`);
 
     // ---------------------------------------------------------
     // TEST 3: Duplicate email rejection

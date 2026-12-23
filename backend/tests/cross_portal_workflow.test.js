@@ -162,43 +162,39 @@ async function runCrossPortalWorkflow() {
     adminToken = adminLoginRes.body.token;
 
     // ---------------------------------------------------------------
-    // STEP 1: Student Registers & Verifies Email
+    // STEP 1: Student Registers & Signs In Immediately
     // ---------------------------------------------------------------
     const studentRegRes = await request('/api/v1/auth/register', {
       method: 'POST',
       body: JSON.stringify(studentCreds)
     });
-    if (studentRegRes.status === 201 && studentRegRes.body.requiresEmailVerification) {
-      const stuTok = extractToken(studentCreds.email);
-      await request('/api/v1/auth/verify-email', { method: 'POST', body: JSON.stringify({ token: stuTok }) });
+    if (studentRegRes.status === 201 && studentRegRes.body.token && !studentRegRes.body.requiresEmailVerification) {
       const stuLoginRes = await request('/api/v1/auth/login', {
         method: 'POST',
         body: JSON.stringify({ email: studentCreds.email, password: studentCreds.password })
       });
       studentToken = stuLoginRes.body.token;
       studentUserId = studentRegRes.body.user._id;
-      pass(1, 'Student registers, verifies email, and signs in', `HTTP 201, ID=${studentUserId}`);
+      pass(1, 'Student registers and signs in immediately without verification', `HTTP 201, ID=${studentUserId}`);
     } else {
       fail(1, 'Student registration failed', studentRegRes.body);
     }
 
     // ---------------------------------------------------------------
-    // STEP 2: Recruiter Registers & Verifies Email
+    // STEP 2: Recruiter Registers & Signs In Immediately
     // ---------------------------------------------------------------
     const recruiterRegRes = await request('/api/v1/auth/register', {
       method: 'POST',
       body: JSON.stringify(recruiterCreds)
     });
-    if (recruiterRegRes.status === 201 && recruiterRegRes.body.requiresEmailVerification) {
-      const recTok = extractToken(recruiterCreds.email);
-      await request('/api/v1/auth/verify-email', { method: 'POST', body: JSON.stringify({ token: recTok }) });
+    if (recruiterRegRes.status === 201 && recruiterRegRes.body.token && !recruiterRegRes.body.requiresEmailVerification) {
       const recLoginRes = await request('/api/v1/auth/login', {
         method: 'POST',
         body: JSON.stringify({ email: recruiterCreds.email, password: recruiterCreds.password })
       });
       recruiterToken = recLoginRes.body.token;
       recruiterUserId = recruiterRegRes.body.user._id;
-      pass(2, 'Recruiter registers, verifies email, and signs in', `HTTP 201, ID=${recruiterUserId}`);
+      pass(2, 'Recruiter registers and signs in immediately without verification', `HTTP 201, ID=${recruiterUserId}`);
     } else {
       fail(2, 'Recruiter registration failed', recruiterRegRes.body);
     }

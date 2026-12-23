@@ -153,11 +153,11 @@ async function runPhase24Suite() {
       // 01: Public & Auth routes across 5 viewports
       {
         const { ctx, p } = await newRoutedContext(DEMO_PORT);
-        for (const r of ['/', '/login/student', '/login/recruiter', '/login/admin', '/register/student', '/register/recruiter', '/forgot-password', '/resend-verification']) {
+        for (const r of ['/', '/login/student', '/login/recruiter', '/login/admin', '/register/student', '/register/recruiter', '/forgot-password']) {
           await checkRouteAcrossViewports(p, r, 'Public/Auth');
         }
         await ctx.close();
-        pass(1, 'All 8 Public & Auth routes pass 5-viewport layout audit');
+        pass(1, 'All 7 Public & Auth routes pass 5-viewport layout audit');
       }
 
       // 02: Student Portal (Vasu Ghadi) read-only walkthrough + modal Escape + Bell/Drawer @ 320px

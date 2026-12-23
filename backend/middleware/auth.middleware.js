@@ -132,16 +132,7 @@ export const protect = async (req, res, next) => {
         });
       }
 
-      // 6. Reject unverified users from accessing protected portal functionality
-      if (user.isEmailVerified === false) {
-        return res.status(403).json({
-          success: false,
-          message: 'Email verification required before accessing portal resources.',
-          timestamp: new Date().toISOString()
-        });
-      }
-
-      // 7. Check account status
+      // 6. Check account status
       if (!user.isActive) {
         return res.status(403).json({
           success: false,
@@ -150,7 +141,7 @@ export const protect = async (req, res, next) => {
         });
       }
 
-      // 8. Attach user object and resolved scope to request
+      // 7. Attach user object and resolved scope to request
       req.user = user;
       req.dbScope = targetScope;
       return next();

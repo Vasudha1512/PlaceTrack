@@ -75,8 +75,6 @@ app.get('/', (req, res) => {
       health: 'GET /api/v1/health',
       auth: {
         register: 'POST /api/v1/auth/register',
-        verifyEmail: 'POST /api/v1/auth/verify-email',
-        resendVerification: 'POST /api/v1/auth/resend-verification',
         login: 'POST /api/v1/auth/login',
         forgotPassword: 'POST /api/v1/auth/forgot-password',
         resetPassword: 'POST /api/v1/auth/reset-password',

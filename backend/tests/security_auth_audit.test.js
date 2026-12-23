@@ -134,22 +134,17 @@ async function runSecurityAuditTests() {
     const dbStudent = await User.findOne({ email: stuEmail }).select('+password');
     const isBcryptHash = typeof dbStudent?.password === 'string' && dbStudent.password.startsWith('$2');
     const stuTokenMatch = sentEmails.find((m) => m.to === stuEmail)?.text?.match(/token=([a-f0-9]+)/i);
-    const stuVerifyToken = stuTokenMatch ? stuTokenMatch[1] : null;
     record(
       'Student Auth',
-      'Student registration hashes password with bcrypt, strips password, and withholds JWT until verified',
+      'Student registration hashes password with bcrypt, strips password, sends no email, and issues valid JWT immediately',
       stuRes.status === 201 &&
         isBcryptHash &&
         stuRes.data.user?.password === undefined &&
-        !stuRes.data.token &&
-        stuRes.data.requiresEmailVerification === true &&
-        !!stuVerifyToken
+        !!stuRes.data.token &&
+        !stuRes.data.requiresEmailVerification &&
+        !stuTokenMatch
     );
 
-    await api('/api/v1/auth/verify-email', {
-      method: 'POST',
-      body: JSON.stringify({ token: stuVerifyToken })
-    });
     const stuLoginRes = await api('/api/v1/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email: stuEmail, password: 'ValidPassword123!' })
@@ -188,21 +183,16 @@ async function runSecurityAuditTests() {
       })
     });
     const recTokenMatch = sentEmails.find((m) => m.to === recEmail)?.text?.match(/token=([a-f0-9]+)/i);
-    const recVerifyToken = recTokenMatch ? recTokenMatch[1] : null;
     record(
       'Recruiter Auth',
-      'Recruiter registration ignores client verificationStatus spoofing, stays pending, and requires email verification',
+      'Recruiter registration ignores client verificationStatus spoofing, stays pending, sends no email, and issues JWT immediately',
       recRes.status === 201 &&
         recRes.data.user?.recruiterProfile?.verificationStatus === 'pending' &&
-        !recRes.data.token &&
-        recRes.data.requiresEmailVerification === true &&
-        !!recVerifyToken
+        !!recRes.data.token &&
+        !recRes.data.requiresEmailVerification &&
+        !recTokenMatch
     );
 
-    await api('/api/v1/auth/verify-email', {
-      method: 'POST',
-      body: JSON.stringify({ token: recVerifyToken })
-    });
     const recLoginRes = await api('/api/v1/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email: recEmail, password: 'ValidPassword123!' })

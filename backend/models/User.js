@@ -165,10 +165,10 @@ userSchema.index({ role: 1, isActive: 1, 'studentProfile.CGPA': -1 });
 userSchema.index({ role: 1, 'studentProfile.fullName': 1 });
 userSchema.index({ role: 1, createdAt: -1 });
 
-// Pre-save hook: Fail-closed email verification default on new accounts & bcrypt password hashing
+// Pre-save hook: Default verification status for new accounts & bcrypt password hashing
 userSchema.pre('save', async function () {
   if (this.isNew && this.isEmailVerified === undefined) {
-    this.isEmailVerified = this.role === 'admin';
+    this.isEmailVerified = true;
   }
 
   if (!this.isModified('password')) {

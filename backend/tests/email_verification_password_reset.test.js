@@ -5,6 +5,9 @@
  */
 
 import dotenv from 'dotenv';
+import fs from 'node:fs';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import mongoose from 'mongoose';
@@ -22,7 +25,7 @@ import authRoutes, { createEmailActionRateLimiter } from '../routes/auth.routes.
 import adminRoutes from '../routes/admin.routes.js';
 import studentRoutes from '../routes/student.routes.js';
 import companyRoutes from '../routes/company.routes.js';
-import { resendVerification, forgotPassword } from '../controllers/auth.controller.js';
+import { forgotPassword } from '../controllers/auth.controller.js';
 import { optionalProtect } from '../middleware/optionalAuth.middleware.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 import { setTestMailTransport, hashToken, getFrontendBaseUrl } from '../services/email.service.js';
@@ -45,6 +48,7 @@ async function runEmailAndRecoveryTests() {
   let uiBackendServer = null;
   let uiFrontendServer = null;
   let browser = null;
+  let tempDistPath = null;
   const sentEmails = [];
 
   const installInMemoryTransport = () => {
@@ -73,7 +77,6 @@ async function runEmailAndRecoveryTests() {
     app.use('/api/v1/students', studentRoutes);
     app.use('/api/v1/companies', companyRoutes);
     // Dedicated deterministic rate-limit & optionalProtect endpoints for audit tests
-    app.post('/api/v1/test-rl/resend', createEmailActionRateLimiter(3), resendVerification);
     app.post('/api/v1/test-rl/forgot', createEmailActionRateLimiter(3), forgotPassword);
     app.get('/api/v1/test-optional', optionalProtect, (req, res) => {
       res.json({ authenticated: Boolean(req.user), role: req.user?.role || null });
@@ -95,7 +98,7 @@ async function runEmailAndRecoveryTests() {
     };
 
     // ---------------------------------------------------------
-    // 1. Missing SMTP policy: Production blocks 503 + rolls back; Local Dev provides safe devPreview
+    // 1. Production registration works WITHOUT SMTP and WITHOUT APP_URL; forgot-password still enforces SMTP
     // ---------------------------------------------------------
     const prevSmtpEnv = {
       SMTP_HOST: process.env.SMTP_HOST,
@@ -113,10 +116,9 @@ async function runEmailAndRecoveryTests() {
     delete process.env.SMTP_USER;
     delete process.env.SMTP_PASS;
     delete process.env.REQUIRE_SMTP;
+    delete process.env.APP_URL;
 
-    // 1a. Production missing SMTP -> 503, no token/URL leaked, rolls back user
     process.env.NODE_ENV = 'production';
-    process.env.APP_URL = 'https://placetrack.example.com';
     const prodMissingSmtpReg = await api('/api/v1/auth/register', {
       method: 'POST',
       body: JSON.stringify({
@@ -126,40 +128,22 @@ async function runEmailAndRecoveryTests() {
         studentProfile: { fullName: 'No SMTP Prod Test' }
       })
     });
-    const prodOrphanedUser = await User.findOne({ email: 'nosmtp.prod@placetrack.test' });
-
-    // 1b. Local development missing SMTP -> 201 with explicit devPreview link, still unverified
-    process.env.NODE_ENV = 'development';
-    const devMissingSmtpReg = await api('/api/v1/auth/register', {
+    const prodCreatedUser = await User.findOne({ email: 'nosmtp.prod@placetrack.test' });
+    const prodForgotNoSmtp = await api('/api/v1/auth/forgot-password', {
       method: 'POST',
-      body: JSON.stringify({
-        email: 'nosmtp.dev@placetrack.test',
-        password: 'ValidPassword123!',
-        role: 'student',
-        studentProfile: { fullName: 'No SMTP Dev Test' }
-      })
+      body: JSON.stringify({ email: 'nosmtp.prod@placetrack.test' })
     });
-    const devUser = await User.findOne({ email: 'nosmtp.dev@placetrack.test' });
-    const devToken = devMissingSmtpReg.data?.devVerificationUrl?.match(/token=([a-f0-9]+)/i)?.[1] || '';
-    const devLoginBeforeVerify = await api('/api/v1/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email: 'nosmtp.dev@placetrack.test', password: 'ValidPassword123!' })
-    });
-    await User.deleteOne({ email: 'nosmtp.dev@placetrack.test' });
+    await User.deleteOne({ email: 'nosmtp.prod@placetrack.test' });
 
     record(
-      'SMTP Config',
-      'Missing SMTP enforces 503 rollback in production and safe dev-preview verification in local development',
-      prodMissingSmtpReg.status === 503 &&
-        !prodMissingSmtpReg.data.token &&
+      'Registration & SMTP Policy',
+      'Production registration succeeds without SMTP or APP_URL while forgot-password continues enforcing SMTP',
+      prodMissingSmtpReg.status === 201 &&
+        Boolean(prodMissingSmtpReg.data.token) &&
+        !prodMissingSmtpReg.data.requiresEmailVerification &&
         !prodMissingSmtpReg.data.devVerificationUrl &&
-        prodOrphanedUser === null &&
-        devMissingSmtpReg.status === 201 &&
-        devMissingSmtpReg.data.devPreview === true &&
-        !!devToken &&
-        !devMissingSmtpReg.data.token &&
-        devUser?.isEmailVerified === false &&
-        devLoginBeforeVerify.status === 403
+        prodCreatedUser !== null &&
+        prodForgotNoSmtp.status === 503
     );
 
     Object.entries(prevSmtpEnv).forEach(([k, v]) => {
@@ -190,121 +174,50 @@ async function runEmailAndRecoveryTests() {
     });
 
     const rawVerifyToken = extractTokenFromMail(studentEmail);
-    const dbStudentWithTokens = await User.findOne({ email: studentEmail }).select(
-      '+emailVerificationTokenHash +emailVerificationExpires'
-    );
-    const expectedVerifyHash = rawVerifyToken ? hashToken(rawVerifyToken) : '';
-
     record(
-      'Email Verification',
-      'Student registration hashes verification token (SHA-256) in MongoDB and never returns raw token in JSON',
+      'Registration Flow',
+      'Student registration creates verified active user immediately without dispatching email',
       stuReg.status === 201 &&
-        stuReg.data.requiresEmailVerification === true &&
-        !stuReg.data.token &&
-        stuReg.data.user?.isEmailVerified === false &&
-        stuReg.data.user?.emailVerificationTokenHash === undefined &&
-        !!rawVerifyToken &&
-        dbStudentWithTokens?.emailVerificationTokenHash === expectedVerifyHash &&
-        dbStudentWithTokens?.emailVerificationTokenHash !== rawVerifyToken
+        !stuReg.data.requiresEmailVerification &&
+        Boolean(stuReg.data.token) &&
+        stuReg.data.user?.isEmailVerified === true &&
+        !rawVerifyToken
     );
 
     // ---------------------------------------------------------
-    // 3. Unverified student blocked from login & protected routes
+    // 3. Existing unverified accounts & retired verification endpoints
     // ---------------------------------------------------------
+    await User.updateOne({ email: studentEmail }, { $set: { isEmailVerified: false } });
     const unverifiedLogin = await api('/api/v1/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email: studentEmail, password: studentPwd })
     });
-    record(
-      'Email Verification',
-      'Unverified student cannot log in (HTTP 403 requiresEmailVerification)',
-      unverifiedLogin.status === 403 && unverifiedLogin.data.requiresEmailVerification === true && !unverifiedLogin.data.token
-    );
-
-    // ---------------------------------------------------------
-    // 4. Invalid & Expired verification tokens rejected
-    // ---------------------------------------------------------
-    const invalidVerify = await api('/api/v1/auth/verify-email', {
-      method: 'POST',
-      body: JSON.stringify({ token: 'invalid-token-12345' })
-    });
-    record('Email Verification', 'Invalid verification token rejected with HTTP 400', invalidVerify.status === 400);
-
-    // Simulate expiration directly in DB for student token
-    await User.updateOne(
-      { email: studentEmail },
-      { $set: { emailVerificationExpires: new Date(Date.now() - 60 * 1000) } }
-    );
-    const expiredVerify = await api('/api/v1/auth/verify-email', {
-      method: 'POST',
-      body: JSON.stringify({ token: rawVerifyToken })
-    });
-    record('Email Verification', 'Expired verification token rejected with HTTP 400', expiredVerify.status === 400);
-
-    // ---------------------------------------------------------
-    // 5. Resend verification rate limiting + new valid token succeeds
-    // ---------------------------------------------------------
-    const rl1 = await api('/api/v1/test-rl/resend', {
-      method: 'POST',
-      body: JSON.stringify({ email: studentEmail })
-    });
-    const rl2 = await api('/api/v1/test-rl/resend', {
-      method: 'POST',
-      body: JSON.stringify({ email: 'nonexistent.user@placetrack.test' })
-    });
-    const rl3 = await api('/api/v1/test-rl/resend', {
-      method: 'POST',
-      body: JSON.stringify({ email: studentEmail })
-    });
-    const rl4 = await api('/api/v1/test-rl/resend', {
-      method: 'POST',
-      body: JSON.stringify({ email: studentEmail })
-    });
-    record(
-      'Rate Limit & Privacy',
-      'Resend verification returns generic non-enumerating 200 and enforces HTTP 429 rate limit',
-      rl1.status === 200 &&
-        rl2.status === 200 &&
-        rl1.data.message === rl2.data.message &&
-        rl3.status === 200 &&
-        rl4.status === 429
-    );
-
-    const freshVerifyToken = extractTokenFromMail(studentEmail);
-    const validVerify = await api('/api/v1/auth/verify-email', {
-      method: 'POST',
-      body: JSON.stringify({ token: freshVerifyToken })
-    });
-    record(
-      'Email Verification',
-      'Valid verification token marks user verified and redirects role',
-      validVerify.status === 200 && validVerify.data.data?.role === 'student'
-    );
-
-    // Reused verification token rejected
-    const reusedVerify = await api('/api/v1/auth/verify-email', {
-      method: 'POST',
-      body: JSON.stringify({ token: freshVerifyToken })
-    });
-    record('Email Verification', 'Reused verification token rejected with HTTP 400', reusedVerify.status === 400);
-
-    // Verified student login succeeds & obtains JWT
-    const verifiedLogin = await api('/api/v1/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email: studentEmail, password: studentPwd })
-    });
-    const initialJwt = verifiedLogin.data.token;
+    const initialJwt = unverifiedLogin.data.token;
     const meBeforeReset = await api('/api/v1/auth/me', {
       headers: { Authorization: `Bearer ${initialJwt}` }
     });
     record(
-      'Auth Flow',
-      'Verified student login works and /auth/me accepts valid JWT',
-      verifiedLogin.status === 200 && !!initialJwt && meBeforeReset.status === 200
+      'Legacy Unverified Access',
+      'Existing unverified student account can sign in and access /auth/me cleanly',
+      unverifiedLogin.status === 200 && Boolean(initialJwt) && meBeforeReset.status === 200
+    );
+
+    const retiredVerifyRes = await api('/api/v1/auth/verify-email', {
+      method: 'POST',
+      body: JSON.stringify({ token: 'any-token' })
+    });
+    const retiredResendRes = await api('/api/v1/auth/resend-verification', {
+      method: 'POST',
+      body: JSON.stringify({ email: studentEmail })
+    });
+    record(
+      'Retired Endpoints',
+      'Retired /verify-email and /resend-verification endpoints return HTTP 404',
+      retiredVerifyRes.status === 404 && retiredResendRes.status === 404
     );
 
     // ---------------------------------------------------------
-    // 6. Recruiter verification & role isolation still enforced
+    // 4. Recruiter registration & role isolation still enforced
     // ---------------------------------------------------------
     const recEmail = 'verify.recruiter@placetrack.test';
     const recReg = await api('/api/v1/auth/register', {
@@ -315,11 +228,6 @@ async function runEmailAndRecoveryTests() {
         role: 'recruiter',
         recruiterProfile: { companyName: 'Verify Corp', designation: 'HR Lead' }
       })
-    });
-    const recVerifyToken = extractTokenFromMail(recEmail);
-    await api('/api/v1/auth/verify-email', {
-      method: 'POST',
-      body: JSON.stringify({ token: recVerifyToken })
     });
     const recLogin = await api('/api/v1/auth/login', {
       method: 'POST',
@@ -333,8 +241,9 @@ async function runEmailAndRecoveryTests() {
     });
     record(
       'RBAC',
-      'Verified recruiter and student remain blocked from Admin APIs (HTTP 403)',
+      'Recruiter and student remain blocked from Admin APIs (HTTP 403) without email verification step',
       recReg.status === 201 &&
+        Boolean(recReg.data.token) &&
         recLogin.status === 200 &&
         recAdminAttempt.status === 403 &&
         stuAdminAttempt.status === 403
@@ -462,9 +371,9 @@ async function runEmailAndRecoveryTests() {
     });
     record(
       'Defaults & Safety',
-      'Direct User.create fails closed (isEmailVerified=false) for student/recruiter and true for admin',
-      directStudent.isEmailVerified === false &&
-        directRecruiter.isEmailVerified === false &&
+      'Direct User.create defaults isEmailVerified=true consistently across roles',
+      directStudent.isEmailVerified === true &&
+        directRecruiter.isEmailVerified === true &&
         directAdmin.isEmailVerified === true
     );
 
@@ -553,12 +462,32 @@ async function runEmailAndRecoveryTests() {
       uiBackendServer.on('error', reject);
     });
     const uiBackendUrl = `http://127.0.0.1:${uiBackendServer.address().port}`;
+    const localApiBaseUrl = `${uiBackendUrl}/api`;
+
+    const frontendDir = path.join(__dirname, '../../frontend');
+    const viteBin = path.join(frontendDir, 'node_modules/vite/bin/vite.js');
+    tempDistPath = path.join(os.tmpdir(), `placetrack_email_ui_${process.pid}`);
+    execFileSync(process.execPath, [viteBin, 'build', '--outDir', tempDistPath, '--emptyOutDir'], {
+      cwd: frontendDir,
+      env: { ...process.env, VITE_API_BASE_URL: localApiBaseUrl },
+      stdio: 'pipe'
+    });
+
+    const assetFiles = fs
+      .readdirSync(path.join(tempDistPath, 'assets'))
+      .filter((f) => f.endsWith('.js'))
+      .map((f) => fs.readFileSync(path.join(tempDistPath, 'assets', f), 'utf8'));
+    if (!assetFiles.some((src) => src.includes(localApiBaseUrl))) {
+      throw new Error(`Isolated test frontend build did not embed local API URL ${localApiBaseUrl}`);
+    }
+    if (assetFiles.some((src) => src.includes('placetrack-backend-x2hz.onrender.com'))) {
+      throw new Error('Isolated test frontend build leaked external Render backend URL');
+    }
 
     const distApp = express();
-    const distPath = path.join(__dirname, '../../frontend/dist');
-    distApp.use(express.static(distPath));
+    distApp.use(express.static(tempDistPath));
     distApp.get('*', (req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+      res.sendFile(path.join(tempDistPath, 'index.html'));
     });
 
     await new Promise((resolve, reject) => {
@@ -569,21 +498,50 @@ async function runEmailAndRecoveryTests() {
 
     browser = await chromium.launch({ channel: 'chrome', headless: true });
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-    // Route compiled frontend API requests from localhost:5000 to our isolated ephemeral test server
-    await context.route('http://localhost:5000/**', async (route) => {
-      const targetUrl = route.request().url().replace('http://localhost:5000', uiBackendUrl);
-      const response = await route.fetch({ url: targetUrl });
-      await route.fulfill({ response });
+    const escapedExternalUrls = [];
+    const allowedFontHosts = new Set(['fonts.googleapis.com', 'fonts.gstatic.com']);
+    const isAllowedLocalOrFont = (rawUrl) => {
+      if (rawUrl.startsWith('data:') || rawUrl.startsWith('blob:')) return true;
+      const parsed = new URL(rawUrl);
+      return (
+        parsed.origin === uiFrontendUrl ||
+        parsed.origin === uiBackendUrl ||
+        allowedFontHosts.has(parsed.hostname)
+      );
+    };
+
+    await context.route('**/*', async (route) => {
+      const reqUrl = route.request().url();
+      if (reqUrl.startsWith('data:') || reqUrl.startsWith('blob:')) {
+        return route.continue();
+      }
+      const parsed = new URL(reqUrl);
+      if (parsed.origin === uiFrontendUrl || parsed.origin === uiBackendUrl) {
+        return route.continue();
+      }
+      if (parsed.hostname === 'fonts.googleapis.com') {
+        return route.fulfill({ status: 200, contentType: 'text/css', body: '' });
+      }
+      if (parsed.hostname === 'fonts.gstatic.com') {
+        return route.fulfill({ status: 200, contentType: 'font/woff2', body: Buffer.alloc(0) });
+      }
+      escapedExternalUrls.push(`${route.request().resourceType()}:${reqUrl}`);
+      return route.abort('blockedbyclient');
     });
     const page = await context.newPage();
     page.on('pageerror', (err) => console.error('UI PageError:', err.message));
     page.on('requestfailed', (req) => console.error('UI RequestFailed:', req.url(), req.failure()?.errorText));
+    page.on('request', (req) => {
+      if (!isAllowedLocalOrFont(req.url())) {
+        escapedExternalUrls.push(`${req.resourceType()}:${req.url()}`);
+      }
+    });
 
     const uiEmail = 'ui.flow@placetrack.test';
     const uiPass1 = 'UiInitialPass123!';
     const uiPass2 = 'UiRecoveredPass456!';
 
-    // Register via UI
+    // Register via UI -> immediately enters Student Dashboard
     await page.goto(`${uiFrontendUrl}/register/student`, { waitUntil: 'networkidle' });
     await page.fill('input[name="fullName"]', 'Playwright Verifier');
     await page.fill('input[name="rollNumber"]', 'PW-VERIFY-01');
@@ -591,18 +549,7 @@ async function runEmailAndRecoveryTests() {
     await page.fill('input[name="email"]', uiEmail);
     await page.fill('input[name="password"]', uiPass1);
     await page.click('button[type="submit"]');
-    await page.waitForSelector('text=Verify Your Email', { timeout: 10000 });
-
-    // Resend verification via UI
-    await page.goto(`${uiFrontendUrl}/resend-verification`, { waitUntil: 'networkidle' });
-    await page.fill('input[name="email"]', uiEmail);
-    await page.click('button[type="submit"]');
-    await page.waitForSelector('text=Verification Request Received', { timeout: 10000 });
-
-    // Verify email link in UI
-    const uiVerifyToken = extractTokenFromMail(uiEmail);
-    await page.goto(`${uiFrontendUrl}/verify-email?token=${uiVerifyToken}`, { waitUntil: 'networkidle' });
-    await page.waitForSelector('text=Email Verified Successfully', { timeout: 10000 });
+    await page.waitForURL('**/student/dashboard', { timeout: 10000 });
 
     // Forgot password in UI
     await page.goto(`${uiFrontendUrl}/forgot-password`, { waitUntil: 'networkidle' });
@@ -625,10 +572,14 @@ async function runEmailAndRecoveryTests() {
     await page.click('button[type="submit"]');
     await page.waitForURL('**/student/dashboard', { timeout: 10000 });
 
+    if (escapedExternalUrls.length > 0) {
+      throw new Error(`Unexpected external requests detected: ${escapedExternalUrls.join(' | ')}`);
+    }
+
     record(
       'Frontend UI E2E',
-      'Full UI flow: Register -> Resend -> Verify Email -> Forgot Password -> Reset Password -> Student Login',
-      page.url().includes('/student/dashboard')
+      'Full UI flow: Register -> Forgot Password -> Reset Password -> Student Login (local test server only)',
+      page.url().includes('/student/dashboard') && escapedExternalUrls.length === 0
     );
 
     console.log('\n================================================================');
@@ -649,6 +600,11 @@ async function runEmailAndRecoveryTests() {
     if (uiFrontendServer) uiFrontendServer.close();
     if (uiBackendServer) uiBackendServer.close();
     if (apiServer) apiServer.close();
+    if (tempDistPath) {
+      try {
+        fs.rmSync(tempDistPath, { recursive: true, force: true });
+      } catch {}
+    }
     await User.deleteMany({}).catch(() => {});
     if (mongoose.connection.readyState !== 0) {
       await mongoose.connection.dropDatabase().catch(() => {});

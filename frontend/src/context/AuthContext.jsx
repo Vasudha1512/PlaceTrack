@@ -62,9 +62,7 @@ export const AuthProvider = ({ children }) => {
     } catch (err) {
       const message = err.response?.data?.message || err.message || 'Invalid email or password.';
       setError(message);
-      const authError = new Error(message);
-      authError.requiresEmailVerification = Boolean(err.response?.data?.requiresEmailVerification);
-      throw authError;
+      throw new Error(message);
     }
   }, []);
 
@@ -92,15 +90,6 @@ export const AuthProvider = ({ children }) => {
     setError(null);
     try {
       const response = await authService.register(userData);
-      if (response.success && response.requiresEmailVerification) {
-        return {
-          requiresEmailVerification: true,
-          devPreview: Boolean(response.devPreview),
-          devVerificationUrl: response.devVerificationUrl || '',
-          user: response.user,
-          message: response.message
-        };
-      }
       if (response.success && response.token) {
         setToken(response.token);
         setUser(response.user);

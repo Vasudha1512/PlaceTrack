@@ -141,14 +141,7 @@ async function runPrompt7IntegrationTests() {
     });
     const regData = await regRes.json();
 
-    const verifyToken = extractToken(studentEmail);
-    await fetch(`${baseUrl}/api/v1/auth/verify-email`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: verifyToken })
-    });
-
-    // Now test student login
+    // Now test student login immediately after registration
     const loginRes = await fetch(`${baseUrl}/api/v1/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

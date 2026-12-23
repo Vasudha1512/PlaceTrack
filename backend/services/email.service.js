@@ -152,50 +152,6 @@ const escapeHtml = (value) =>
     .replace(/'/g, '&#39;');
 
 /**
- * Send account email verification link
- */
-export const sendVerificationEmail = async ({ to, name, rawToken }) => {
-  const baseUrl = getFrontendBaseUrl();
-  const verifyUrl = `${baseUrl}/verify-email?token=${encodeURIComponent(rawToken)}`;
-  const displayName = name || 'User';
-  const safeHtmlName = escapeHtml(displayName);
-
-  const subject = 'Verify your PlaceTrack account email';
-  const text = [
-    `Hello ${displayName},`,
-    '',
-    'Thank you for registering on PlaceTrack Campus Recruitment Platform.',
-    'Please verify your email address by opening the link below (valid for 24 hours):',
-    verifyUrl,
-    '',
-    'If you did not create this account, you can safely ignore this message.'
-  ].join('\n');
-
-  const html = `
-    <div style="font-family: Inter, Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #1E293B; padding: 24px; border: 1px solid #E2E8F0; border-radius: 12px;">
-      <h2 style="color: #142B4A; margin-top: 0;">Verify Your PlaceTrack Email</h2>
-      <p>Hello ${safeHtmlName},</p>
-      <p>Thank you for registering with <strong>PlaceTrack</strong>. Please confirm your email address to activate your portal login.</p>
-      <p style="margin: 24px 0;">
-        <a href="${verifyUrl}" style="background-color: #2563EB; color: #FFFFFF; padding: 12px 20px; border-radius: 8px; text-decoration: none; font-weight: 600; display: inline-block;">
-          Verify Email Address
-        </a>
-      </p>
-      <p style="font-size: 13px; color: #475569;">This verification link expires in <strong>24 hours</strong> and can only be used once.</p>
-      <p style="font-size: 12px; color: #64748B; word-break: break-all;">If the button does not work, copy and paste this link:<br/>${verifyUrl}</p>
-    </div>
-  `;
-
-  return await sendMail({
-    to,
-    subject,
-    text,
-    html,
-    previewMeta: { label: 'Verify Email', url: verifyUrl }
-  });
-};
-
-/**
  * Send single-use password reset link
  */
 export const sendPasswordResetEmail = async ({ to, name, rawToken }) => {
@@ -245,6 +201,5 @@ export default {
   setTestMailTransport,
   isSmtpConfigured,
   isDevEmailPreviewAllowed,
-  sendVerificationEmail,
   sendPasswordResetEmail
 };

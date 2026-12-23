@@ -156,11 +156,6 @@ async function runPrompt8RecruiterTests() {
       })
     });
     const regData = await regRes.json();
-    await fetch(`${baseUrl}/api/v1/auth/verify-email`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: extractToken(recruiter1Email) })
-    });
 
     const reg3Res = await fetch(`${baseUrl}/api/v1/auth/register`, {
       method: 'POST',
@@ -176,11 +171,6 @@ async function runPrompt8RecruiterTests() {
       })
     });
     const reg3Data = await reg3Res.json();
-    await fetch(`${baseUrl}/api/v1/auth/verify-email`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: extractToken(recruiter3Email) })
-    });
     const r3LoginRes = await fetch(`${baseUrl}/api/v1/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

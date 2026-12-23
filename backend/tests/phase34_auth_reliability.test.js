@@ -9,6 +9,9 @@
  */
 
 import dotenv from 'dotenv';
+import fs from 'node:fs';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 import net from 'net';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -57,6 +60,7 @@ async function runPhase34Suite() {
   let apiServer = null;
   let frontendServer = null;
   let browser = null;
+  let tempDistPath = null;
 
   const prevEnv = {
     NODE_ENV: process.env.NODE_ENV,
@@ -118,11 +122,33 @@ async function runPhase34Suite() {
     });
     const BACKEND_PORT = apiServer.address().port;
     const apiBase = `http://127.0.0.1:${BACKEND_PORT}`;
+    const localApiBaseUrl = `${apiBase}/api`;
+
+    const frontendDir = path.join(__dirname, '../../frontend');
+    const viteBin = path.join(frontendDir, 'node_modules/vite/bin/vite.js');
+    tempDistPath = path.join(os.tmpdir(), `placetrack_p34_ui_${process.pid}`);
+    execFileSync(process.execPath, [viteBin, 'build', '--outDir', tempDistPath, '--emptyOutDir'], {
+      cwd: frontendDir,
+      env: { ...process.env, VITE_API_BASE_URL: localApiBaseUrl },
+      stdio: 'pipe'
+    });
+
+    const assetFiles = fs
+      .readdirSync(path.join(tempDistPath, 'assets'))
+      .filter((f) => f.endsWith('.js'))
+      .map((f) => fs.readFileSync(path.join(tempDistPath, 'assets', f), 'utf8'));
+    assert(
+      assetFiles.some((src) => src.includes(localApiBaseUrl)),
+      `Isolated Phase 34 build did not embed local API URL ${localApiBaseUrl}`
+    );
+    assert(
+      !assetFiles.some((src) => src.includes('placetrack-backend-x2hz.onrender.com')),
+      'Isolated Phase 34 build leaked external Render backend URL'
+    );
 
     const frontendApp = express();
-    const distPath = path.join(__dirname, '../../frontend/dist');
-    frontendApp.use(express.static(distPath));
-    frontendApp.get('*', (req, res) => res.sendFile(path.join(distPath, 'index.html')));
+    frontendApp.use(express.static(tempDistPath));
+    frontendApp.get('*', (req, res) => res.sendFile(path.join(tempDistPath, 'index.html')));
     await new Promise((resolve) => {
       frontendServer = frontendApp.listen(0, '127.0.0.1', resolve);
     });
@@ -141,19 +167,49 @@ async function runPhase34Suite() {
     browser = await chromium.launch({ channel: 'chrome', headless: true });
     const consoleErrors = [];
     const pageErrors = [];
+    const externalRequests = [];
+
+    const allowedFontHosts = new Set(['fonts.googleapis.com', 'fonts.gstatic.com']);
+    const isAllowedLocalOrFont = (rawUrl) => {
+      if (rawUrl.startsWith('data:') || rawUrl.startsWith('blob:')) return true;
+      const parsed = new URL(rawUrl);
+      return (
+        parsed.origin === uiBase ||
+        parsed.origin === apiBase ||
+        allowedFontHosts.has(parsed.hostname)
+      );
+    };
 
     const newPage = async () => {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-      await ctx.route(/http:\/\/(localhost|127\.0\.0\.1):5000\/.*/, async (route) => {
-        const url = route.request().url().replace(/http:\/\/(localhost|127\.0\.0\.1):5000/, apiBase);
-        const resp = await route.fetch({ url });
-        await route.fulfill({ response: resp });
+      await ctx.route('**/*', async (route) => {
+        const reqUrl = route.request().url();
+        if (reqUrl.startsWith('data:') || reqUrl.startsWith('blob:')) {
+          return route.continue();
+        }
+        const parsed = new URL(reqUrl);
+        if (parsed.origin === uiBase || parsed.origin === apiBase) {
+          return route.continue();
+        }
+        if (parsed.hostname === 'fonts.googleapis.com') {
+          return route.fulfill({ status: 200, contentType: 'text/css', body: '' });
+        }
+        if (parsed.hostname === 'fonts.gstatic.com') {
+          return route.fulfill({ status: 200, contentType: 'font/woff2', body: Buffer.alloc(0) });
+        }
+        externalRequests.push(`${route.request().resourceType()}:${reqUrl}`);
+        return route.abort('blockedbyclient');
       });
       const p = await ctx.newPage();
       p.on('console', (m) => {
         if (m.type() === 'error') consoleErrors.push(`${p.url()}: ${m.text()}`);
       });
       p.on('pageerror', (e) => pageErrors.push(`${p.url()}: ${e.message}`));
+      p.on('request', (req) => {
+        if (!isAllowedLocalOrFont(req.url())) {
+          externalRequests.push(`${req.resourceType()}:${req.url()}`);
+        }
+      });
       return { ctx, p };
     };
 
@@ -173,7 +229,7 @@ async function runPhase34Suite() {
       const pwdType = await p.locator('input[name="password"]').getAttribute('type');
       assert(pwdType === 'text', 'Password eye toggle failed');
 
-      // Real Student registration without SMTP -> dev preview box + clickable verify link
+      // Real Student registration without SMTP -> immediate dashboard access
       await p.fill('input[name="fullName"]', 'Priya Kulkarni');
       await p.fill('input[name="email"]', stuEmail);
       await p.fill('input[name="rollNumber"]', 'CS-P34-101');
@@ -182,16 +238,7 @@ async function runPhase34Suite() {
       await p.fill('input[name="password"]', stuPwd);
       await p.click('button[type="submit"]');
 
-      await p.waitForSelector('text=Local Development Verification Preview', { timeout: 8000 });
-      const verifyBtn = p.locator('a:has-text("Verify Email Now (Local Dev)")');
-      assert((await verifyBtn.count()) === 1, 'Missing local dev verification link on StudentRegister');
-
-      // Unverified login rejected cleanly (403)
-      const unverifiedAttempt = await api('/api/v1/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email: stuEmail, password: stuPwd })
-      });
-      assert(unverifiedAttempt.status === 403 && unverifiedAttempt.data.requiresEmailVerification, 'Unverified student must get 403');
+      await p.waitForURL('**/student/dashboard', { timeout: 8000 });
 
       // Duplicate email rejected
       const dupStu = await api('/api/v1/auth/register', {
@@ -205,12 +252,33 @@ async function runPhase34Suite() {
       });
       assert(dupStu.status === 400, `Duplicate student email returned ${dupStu.status}`);
 
-      // Verify using dev link -> VerifyEmail page
-      await verifyBtn.click();
-      await p.waitForSelector('text=Email Verified Successfully', { timeout: 8000 });
+      // Legacy unverified student account can also log in immediately
+      const legacyStuEmail = 'legacy.unverified.p34@university.edu';
+      await User.create({
+        email: legacyStuEmail,
+        password: stuPwd,
+        role: 'student',
+        displayName: 'Legacy Student',
+        isActive: true,
+        isEmailVerified: false,
+        studentProfile: { fullName: 'Legacy Student', rollNumber: 'LEGACY-P34', department: 'Information Technology', graduationYear: 2026 }
+      });
+      const legacyLogin = await api('/api/v1/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email: legacyStuEmail, password: stuPwd })
+      });
+      assert(legacyLogin.status === 200 && Boolean(legacyLogin.data.token), 'Legacy unverified student must be allowed to sign in');
+
+      // Log out, then clear ProtectedRoute's prior 'from' history state so default login lands on /student/dashboard
+      await p.goto(`${uiBase}/student/settings`, { waitUntil: 'networkidle' });
+      await p.locator('button:has-text("Sign Out"):visible, button:has-text("Logout"):visible').first().click();
+      await p.waitForURL('**/login/student', { timeout: 6000 });
+      await p.evaluate(() => window.history.replaceState(null, '', window.location.href));
+      await p.reload({ waitUntil: 'networkidle' });
+      const loginHistoryState = await p.evaluate(() => window.history.state);
+      assert(loginHistoryState?.usr == null, `Expected window.history.state?.usr to be null, got ${JSON.stringify(loginHistoryState)}`);
 
       // Invalid password rejected at Student Login
-      await p.goto(`${uiBase}/login/student`, { waitUntil: 'networkidle' });
       await p.fill('input[name="email"]', stuEmail);
       await p.fill('input[name="password"]', 'WrongPass123!');
       await p.click('button[type="submit"]');
@@ -262,9 +330,7 @@ async function runPhase34Suite() {
       await p.fill('input[name="password"]', recPwd);
       await p.click('button[type="submit"]');
 
-      await p.waitForSelector('text=Local Development Verification Preview', { timeout: 8000 });
-      const verifyBtn = p.locator('a:has-text("Verify Email Now (Local Dev)")');
-      assert((await verifyBtn.count()) === 1, 'Missing local dev verification link on RecruiterRegister');
+      await p.waitForURL('**/recruiter/dashboard', { timeout: 8000 });
 
       // Duplicate recruiter email rejected
       const dupRec = await api('/api/v1/auth/register', {
@@ -278,11 +344,12 @@ async function runPhase34Suite() {
       });
       assert(dupRec.status === 400, `Duplicate recruiter returned ${dupRec.status}`);
 
-      await verifyBtn.click();
-      await p.waitForSelector('text=Email Verified Successfully', { timeout: 8000 });
+      // Log out and test invalid password + valid login
+      await p.goto(`${uiBase}/recruiter/settings`, { waitUntil: 'networkidle' });
+      await p.locator('button:has-text("Sign Out"):visible, button:has-text("Logout"):visible').first().click();
+      await p.waitForURL('**/login/recruiter', { timeout: 6000 });
 
       // Invalid password rejected
-      await p.goto(`${uiBase}/login/recruiter`, { waitUntil: 'networkidle' });
       await p.fill('input[name="email"]', recEmail);
       await p.fill('input[name="password"]', 'WrongRecPwd1!');
       await p.click('button[type="submit"]');
@@ -364,9 +431,10 @@ async function runPhase34Suite() {
     // GROUP D: ENVIRONMENT & PRODUCTION SECURITY GATES
     // ---------------------------------------------------------
     {
-      // Test missing SMTP in production rejects register/resend/forgot with 503 & zero leaked tokens
+      // Test registration works in production WITHOUT SMTP and WITHOUT valid APP_URL,
+      // while forgot-password still requires SMTP in production (503)
       process.env.NODE_ENV = 'production';
-      process.env.APP_URL = 'https://placetrack.example.com';
+      process.env.APP_URL = 'invalid-app-url';
       process.env.CLIENT_URL = 'https://placetrack.example.com';
       process.env.JWT_SECRET = 'phase34_production_high_entropy_secret_key_over_32_chars';
       process.env.DEMO_MODE = 'false';
@@ -378,12 +446,8 @@ async function runPhase34Suite() {
           email: 'prod.nosmtp@university.edu',
           password: 'ValidPassword123!',
           role: 'student',
-          studentProfile: { fullName: 'Prod Blocked' }
+          studentProfile: { fullName: 'Prod Direct Student' }
         })
-      });
-      const prodResendNoSmtp = await api('/api/v1/auth/resend-verification', {
-        method: 'POST',
-        body: JSON.stringify({ email: 'prod.nosmtp@university.edu' })
       });
       const prodForgotNoSmtp = await api('/api/v1/auth/forgot-password', {
         method: 'POST',
@@ -392,16 +456,17 @@ async function runPhase34Suite() {
       const prodDbCheck = await User.findOne({ email: 'prod.nosmtp@university.edu' });
 
       assert(
-        prodRegNoSmtp.status === 503 &&
+        prodRegNoSmtp.status === 201 &&
+          Boolean(prodRegNoSmtp.data.token) &&
+          !prodRegNoSmtp.data.requiresEmailVerification &&
           !prodRegNoSmtp.data.devPreview &&
           !prodRegNoSmtp.data.devVerificationUrl &&
-          prodResendNoSmtp.status === 503 &&
-          prodForgotNoSmtp.status === 503 &&
-          prodDbCheck === null,
-        'Production missing SMTP must enforce 503 and roll back user'
+          prodDbCheck !== null &&
+          prodForgotNoSmtp.status === 503,
+        'Production registration must succeed without SMTP/APP_URL while forgot-password enforces SMTP'
       );
 
-      // Test production WITH real SMTP transport (local ephemeral TCP SMTP relay) succeeds without devPreview
+      // Test production forgot-password WITH real SMTP transport succeeds
       const capturedSmtpBodies = [];
       const smtpServer = net.createServer((socket) => {
         let dataMode = false;
@@ -431,6 +496,7 @@ async function runPhase34Suite() {
       await new Promise((r) => smtpServer.listen(0, '127.0.0.1', r));
       const smtpPort = smtpServer.address().port;
 
+      process.env.APP_URL = 'https://placetrack.example.com';
       process.env.SMTP_HOST = '127.0.0.1';
       process.env.SMTP_PORT = String(smtpPort);
       process.env.SMTP_SECURE = 'false';
@@ -447,26 +513,19 @@ async function runPhase34Suite() {
           studentProfile: { fullName: 'Prod SMTP Student', rollNumber: 'PROD-34' }
         })
       });
-      await new Promise((r) => smtpServer.close(r));
-      const smtpRaw = capturedSmtpBodies.join('\n').replace(/=\r?\n/g, '').replace(/=3D/g, '=');
-      const prodVerifyToken = smtpRaw.match(/token=([a-f0-9]+)/i)?.[1];
-      const prodVerifyRes = await api('/api/v1/auth/verify-email', {
-        method: 'POST',
-        body: JSON.stringify({ token: prodVerifyToken })
-      });
       const prodLoginRes = await api('/api/v1/auth/login', {
         method: 'POST',
         body: JSON.stringify({ email: 'prod.withsmtp@university.edu', password: 'ValidPassword123!' })
       });
+      await new Promise((r) => smtpServer.close(r));
       assert(
         prodWithSmtpReg.status === 201 &&
           !prodWithSmtpReg.data.devPreview &&
           !prodWithSmtpReg.data.devVerificationUrl &&
-          Boolean(prodVerifyToken) &&
-          prodVerifyRes.status === 200 &&
+          Boolean(prodWithSmtpReg.data.token) &&
           prodLoginRes.status === 200 &&
           Boolean(prodLoginRes.data.token),
-        'Production registration with live SMTP failed'
+        'Production registration and immediate login failed'
       );
 
       // Verify password recovery end-to-end (forgot -> reset -> old JWT rejected -> new login)
@@ -518,8 +577,6 @@ async function runPhase34Suite() {
         '/login/recruiter',
         '/register/recruiter',
         '/login/admin',
-        '/verify-email',
-        '/resend-verification',
         '/forgot-password',
         '/reset-password'
       ];
@@ -537,11 +594,20 @@ async function runPhase34Suite() {
       record('Browser', 'All 9 authentication & recovery pages pass 320px..1440px viewports with 0 overflow and 0 console errors', true);
     }
 
+    assert(
+      externalRequests.length === 0,
+      `Unexpected external requests detected: ${externalRequests.join(' | ')}`
+    );
+
     record(
       'Runtime',
-      'Zero uncaught page exceptions across all Phase 34 Chrome workflows',
-      pageErrors.length === 0,
-      pageErrors.length > 0 ? pageErrors.join(' | ') : '0 page errors'
+      'Zero uncaught page exceptions and zero external backend requests across all Phase 34 Chrome workflows',
+      pageErrors.length === 0 && externalRequests.length === 0,
+      pageErrors.length > 0
+        ? pageErrors.join(' | ')
+        : externalRequests.length > 0
+          ? `External requests: ${externalRequests.join(' | ')}`
+          : '0 page errors, 0 external requests'
     );
   } finally {
     Object.entries(prevEnv).forEach(([k, v]) => {
@@ -549,9 +615,14 @@ async function runPhase34Suite() {
       else process.env[k] = v;
     });
     setTestMailTransport(null);
-    if (browser) await browser.close();
-    if (frontendServer) await new Promise((r) => frontendServer.close(r));
-    if (apiServer) await new Promise((r) => apiServer.close(r));
+    if (browser) await browser.close().catch(() => {});
+    if (frontendServer) await new Promise((r) => frontendServer.close(r)).catch(() => {});
+    if (apiServer) await new Promise((r) => apiServer.close(r)).catch(() => {});
+    if (tempDistPath) {
+      try {
+        fs.rmSync(tempDistPath, { recursive: true, force: true });
+      } catch {}
+    }
     if (mongoose.connection.readyState !== 0) {
       await mongoose.connection.dropDatabase().catch(() => {});
       await mongoose.disconnect();

@@ -1,20 +1,27 @@
 /**
- * PlaceTrack — Sanitized Email Failure Diagnostics Regression Suite
- * Covers:
- * - Sanitized server-side logging in register(), resendVerification(), and forgotPassword()
- * - Redaction of SMTP credentials, passwords, JWT/DB secrets, raw tokens, and email addresses
- * - Preservation of production HTTP 503 responses, user deletion rollback, and token rollback
+ * PlaceTrack — Immediate Registration, Auth Preservation & Email Diagnostics Suite
+ * Covers (without requiring a local mongod service):
+ * - Student & Recruiter registration succeed in production even with missing SMTP and invalid APP_URL
+ * - Newly registered users receive valid JWTs immediately without sending verification emails
+ * - Existing unverified accounts (isEmailVerified: false) can log in and pass protect() middleware
+ * - Retired /verify-email and /resend-verification routes return HTTP 404
+ * - Invalid credentials, inactive accounts, and public admin signup remain strictly blocked
+ * - Sanitized email-failure logging in forgotPassword() redacts secrets, tokens, and emails
  */
 
 import assert from 'node:assert/strict';
 import net from 'node:net';
+import express from 'express';
 import User from '../models/User.js';
+import authRoutes from '../routes/auth.routes.js';
 import {
   register,
-  resendVerification,
+  login,
   forgotPassword,
   formatEmailFailureDiagnostic
 } from '../controllers/auth.controller.js';
+import { protect } from '../middleware/auth.middleware.js';
+import { errorHandler, notFound } from '../middleware/errorHandler.js';
 
 let passed = 0;
 function pass(title, detail = '') {
@@ -37,20 +44,21 @@ function createMockRes() {
   };
 }
 
-async function runDiagnosticsSuite() {
+async function runSuite() {
   console.log('================================================================');
-  console.log('   EMAIL FAILURE DIAGNOSTICS & SANITIZATION TEST SUITE          ');
+  console.log('   NO-VERIFICATION AUTH, RBAC & EMAIL DIAGNOSTICS SUITE         ');
   console.log('================================================================\n');
 
   const prevEnv = { ...process.env };
   const origConsoleError = console.error;
   const origUserMethods = {
     findOne: User.findOne,
-    create: User.create,
-    deleteOne: User.deleteOne
+    findById: User.findById,
+    create: User.create
   };
 
   let smtpServer = null;
+  let httpServer = null;
 
   try {
     // 1. Unit tests for formatEmailFailureDiagnostic secret & token redaction
@@ -61,7 +69,7 @@ async function runDiagnosticsSuite() {
 
     const syntheticError = Object.assign(
       new Error(
-        `Invalid login: AUTH PLAIN c2VjcmV0 for smtp_secret_user_123 using smtp_super_secret_pass_999; url=https://placetrack-fawn.vercel.app/verify-email?token=rawtoken123456; db=mongodb+srv://dbuser:dbpass@cluster.mongodb.net/placetrack; recipient=alice.student@university.edu`
+        'Invalid login: AUTH PLAIN c2VjcmV0 for smtp_secret_user_123 using smtp_super_secret_pass_999; url=https://placetrack-fawn.vercel.app/reset-password?token=rawtoken123456; db=mongodb+srv://dbuser:dbpass@cluster.mongodb.net/placetrack; recipient=alice.student@university.edu'
       ),
       {
         code: 'EAUTH',
@@ -71,9 +79,9 @@ async function runDiagnosticsSuite() {
       }
     );
 
-    const formatted = formatEmailFailureDiagnostic('register', syntheticError);
+    const formatted = formatEmailFailureDiagnostic('forgotPassword', syntheticError);
     assert.match(formatted, /\[Email Delivery Error\]/);
-    assert.match(formatted, /operation=register/);
+    assert.match(formatted, /operation=forgotPassword/);
     assert.match(formatted, /code=EAUTH/);
     assert.match(formatted, /command=AUTH PLAIN/);
     assert.match(formatted, /responseCode=535/);
@@ -88,9 +96,150 @@ async function runDiagnosticsSuite() {
     ]) {
       assert.equal(formatted.includes(leaked), false, `Diagnostic line leaked sensitive value: ${leaked}`);
     }
-    pass('formatEmailFailureDiagnostic emits safe metadata while redacting secrets, tokens, and emails');
+    pass('formatEmailFailureDiagnostic redacts secrets, tokens, DB credentials, and emails');
 
-    // 2. Start local mock SMTP server that rejects auth with 535 (triggers real Nodemailer EAUTH in production mode)
+    // 2. Production registration without SMTP and with invalid APP_URL succeeds immediately for Student & Recruiter
+    process.env.NODE_ENV = 'production';
+    process.env.DEMO_MODE = 'false';
+    process.env.APP_URL = 'not-a-valid-url';
+    process.env.CLIENT_URL = 'https://placetrack-fawn.vercel.app';
+    process.env.JWT_SECRET = 'prod_no_verify_high_entropy_secret_key_over_32_characters';
+    delete process.env.SMTP_HOST;
+    delete process.env.SMTP_PORT;
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASS;
+
+    const createdDocs = new Map();
+    User.findOne = (query) => {
+      const match = Array.from(createdDocs.values()).find((u) => u.email === query.email) || null;
+      const result = match
+        ? {
+            ...match,
+            matchPassword: async (pw) => pw === 'ValidPassword123!'
+          }
+        : null;
+      return {
+        select: async () => result,
+        then: (resolve, reject) => Promise.resolve(result).then(resolve, reject)
+      };
+    };
+    User.create = async (doc) => {
+      const id = doc.role === 'student' ? '676000000000000000000011' : '676000000000000000000012';
+      const saved = { _id: id, ...doc };
+      createdDocs.set(id, saved);
+      return saved;
+    };
+    User.findById = (id) => ({
+      select: async () => createdDocs.get(String(id)) || null
+    });
+
+    for (const [role, extra] of [
+      ['student', { studentProfile: { fullName: 'Immediate Student', rollNumber: 'CS-777' } }],
+      ['recruiter', { recruiterProfile: { companyName: 'Immediate Corp', designation: 'HR Lead', verificationStatus: 'verified' } }]
+    ]) {
+      const email = `${role}.immediate@university.edu`;
+      const regRes = createMockRes();
+      let nextErr = null;
+      await register(
+        { body: { email, password: 'ValidPassword123!', role, ...extra } },
+        regRes,
+        (err) => {
+          nextErr = err;
+        }
+      );
+
+      assert.equal(nextErr, null);
+      assert.equal(regRes.statusCode, 201);
+      assert.equal(regRes.body.success, true);
+      assert.equal(Boolean(regRes.body.token), true);
+      assert.equal(regRes.body.requiresEmailVerification, undefined);
+      assert.equal(regRes.body.user.isEmailVerified, true);
+      if (role === 'recruiter') {
+        assert.equal(regRes.body.user.recruiterProfile.verificationStatus, 'pending');
+      }
+
+      // Immediate login succeeds
+      const loginRes = createMockRes();
+      await login({ body: { email, password: 'ValidPassword123!' } }, loginRes, (err) => {
+        nextErr = err;
+      });
+      assert.equal(nextErr, null);
+      assert.equal(loginRes.statusCode, 200);
+      assert.equal(Boolean(loginRes.body.token), true);
+
+      // Wrong password still rejected with 401
+      const badLoginRes = createMockRes();
+      await login({ body: { email, password: 'WrongPassword999!' } }, badLoginRes, (err) => {
+        nextErr = err;
+      });
+      assert.equal(nextErr, null);
+      assert.equal(badLoginRes.statusCode, 401);
+    }
+    pass('Student & Recruiter register and sign in immediately in production without SMTP or APP_URL');
+
+    // 3. Existing unverified account (isEmailVerified: false) can sign in and pass protect()
+    const legacyId = '676000000000000000000013';
+    createdDocs.set(legacyId, {
+      _id: legacyId,
+      email: 'legacy.unverified@university.edu',
+      role: 'student',
+      isActive: true,
+      isEmailVerified: false,
+      tokenVersion: 0,
+      studentProfile: { fullName: 'Legacy Unverified' }
+    });
+    const legacyLoginRes = createMockRes();
+    await login(
+      { body: { email: 'legacy.unverified@university.edu', password: 'ValidPassword123!' } },
+      legacyLoginRes,
+      (err) => {
+        throw err;
+      }
+    );
+    assert.equal(legacyLoginRes.statusCode, 200);
+    assert.equal(Boolean(legacyLoginRes.body.token), true);
+
+    const protectReq = { headers: { authorization: `Bearer ${legacyLoginRes.body.token}` } };
+    const protectRes = createMockRes();
+    let protectPassed = false;
+    await protect(protectReq, protectRes, () => {
+      protectPassed = true;
+    });
+    assert.equal(protectPassed, true);
+    assert.equal(protectReq.user.email, 'legacy.unverified@university.edu');
+    pass('Existing unverified accounts (isEmailVerified=false) log in and pass protect() middleware');
+
+    // 4. Retired verification endpoints return HTTP 404 & public admin signup stays 403
+    const app = express();
+    app.use(express.json());
+    app.use('/api/v1/auth', authRoutes);
+    app.use(notFound);
+    app.use(errorHandler);
+    await new Promise((resolve) => {
+      httpServer = app.listen(0, '127.0.0.1', resolve);
+    });
+    const base = `http://127.0.0.1:${httpServer.address().port}`;
+    const verifyRouteRes = await fetch(`${base}/api/v1/auth/verify-email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: 'abc' })
+    });
+    const resendRouteRes = await fetch(`${base}/api/v1/auth/resend-verification`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'a@b.com' })
+    });
+    const adminRegRes = await fetch(`${base}/api/v1/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'evil.admin@university.edu', password: 'ValidPassword123!', role: 'admin' })
+    });
+    assert.equal(verifyRouteRes.status, 404);
+    assert.equal(resendRouteRes.status, 404);
+    assert.equal(adminRegRes.status, 403);
+    pass('Retired /verify-email & /resend-verification return 404 and public admin registration stays 403');
+
+    // 5. forgotPassword() logs safe EAUTH diagnostics and rolls back reset token fields
     smtpServer = net.createServer((socket) => {
       socket.write('220 localhost SMTP Test Server\r\n');
       socket.on('data', (chunk) => {
@@ -103,19 +252,15 @@ async function runDiagnosticsSuite() {
           socket.write('221 Bye\r\n');
           socket.end();
         } else {
-          socket.write('535 Authentication credentials invalid\r\n');
+          socket.write('535 Invalid credentials\r\n');
         }
       });
     });
     await new Promise((resolve) => smtpServer.listen(0, '127.0.0.1', resolve));
-    const smtpPort = smtpServer.address().port;
 
-    process.env.NODE_ENV = 'production';
-    process.env.DEMO_MODE = 'false';
     process.env.APP_URL = 'https://placetrack-fawn.vercel.app';
-    process.env.CLIENT_URL = 'https://placetrack-fawn.vercel.app';
     process.env.SMTP_HOST = '127.0.0.1';
-    process.env.SMTP_PORT = String(smtpPort);
+    process.env.SMTP_PORT = String(smtpServer.address().port);
     process.env.SMTP_SECURE = 'false';
     process.env.SMTP_USER = 'smtp_secret_user_123';
     process.env.SMTP_PASS = 'smtp_super_secret_pass_999';
@@ -124,104 +269,6 @@ async function runDiagnosticsSuite() {
     const loggedErrors = [];
     console.error = (...args) => loggedErrors.push(args.join(' '));
 
-    // Stub Mongoose User model operations cleanly for DB-free controller verification
-    let deletedIds = [];
-    User.findOne = () => ({
-      select: async () => null
-    });
-    User.create = async (doc) => ({
-      _id: '676000000000000000000001',
-      ...doc
-    });
-    User.deleteOne = async (filter) => {
-      deletedIds.push(filter._id);
-      return { deletedCount: 1 };
-    };
-
-    // 3. Student & Recruiter register() in production preserve 503 response, delete user, and log safely
-    for (const [role, extra] of [
-      ['student', { studentProfile: { fullName: 'Test Student', rollNumber: 'CS-991' } }],
-      ['recruiter', { recruiterProfile: { companyName: 'Test Corp', designation: 'HR Lead' } }]
-    ]) {
-      loggedErrors.length = 0;
-      deletedIds = [];
-      User.findOne = async () => null;
-      const res = createMockRes();
-      let nextErr = null;
-      await register(
-        {
-          body: {
-            email: `${role}.diag@university.edu`,
-            password: 'ValidPassword123!',
-            role,
-            ...extra
-          }
-        },
-        res,
-        (err) => {
-          nextErr = err;
-        }
-      );
-
-      assert.equal(nextErr, null);
-      assert.equal(res.statusCode, 503);
-      assert.equal(res.body.success, false);
-      assert.equal(res.body.message, 'Unable to send verification email right now. Please try again later.');
-      assert.deepEqual(deletedIds, ['676000000000000000000001']);
-      assert.equal(loggedErrors.length, 1);
-      assert.match(loggedErrors[0], /\[Email Delivery Error\] operation=register code=EAUTH/);
-      assert.match(loggedErrors[0], /responseCode=535/);
-      assert.equal(loggedErrors[0].includes('smtp_secret_user_123'), false);
-      assert.equal(loggedErrors[0].includes('smtp_super_secret_pass_999'), false);
-      assert.equal(loggedErrors[0].includes('ValidPassword123!'), false);
-      assert.equal(loggedErrors[0].includes(`${role}.diag@university.edu`), false);
-    }
-    pass('register() for student and recruiter logs safe EAUTH diagnostics, rolls back user, and preserves HTTP 503 message');
-
-    // 4. resendVerification() preserves 503 response, rolls back token fields, and logs safely
-    loggedErrors.length = 0;
-    let resendSaveCalls = 0;
-    const mockUnverifiedUser = {
-      _id: '676000000000000000000002',
-      email: 'unverified.user@university.edu',
-      isActive: true,
-      isEmailVerified: false,
-      emailVerificationTokenHash: 'prev_verify_hash',
-      emailVerificationExpires: new Date('2026-12-24T00:00:00.000Z'),
-      studentProfile: { fullName: 'Unverified Student' },
-      save: async () => {
-        resendSaveCalls += 1;
-      }
-    };
-    User.findOne = () => ({
-      select: async () => mockUnverifiedUser
-    });
-
-    const resendRes = createMockRes();
-    let resendNextErr = null;
-    await resendVerification(
-      { body: { email: 'unverified.user@university.edu' } },
-      resendRes,
-      (err) => {
-        resendNextErr = err;
-      }
-    );
-
-    assert.equal(resendNextErr, null);
-    assert.equal(resendRes.statusCode, 503);
-    assert.equal(resendRes.body.success, false);
-    assert.equal(resendRes.body.message, 'Email delivery service is temporarily unavailable. Please try again later.');
-    assert.equal(resendSaveCalls, 2);
-    assert.equal(mockUnverifiedUser.emailVerificationTokenHash, 'prev_verify_hash');
-    assert.equal(loggedErrors.length, 1);
-    assert.match(loggedErrors[0], /\[Email Delivery Error\] operation=resendVerification code=EAUTH/);
-    assert.equal(loggedErrors[0].includes('smtp_secret_user_123'), false);
-    assert.equal(loggedErrors[0].includes('smtp_super_secret_pass_999'), false);
-    assert.equal(loggedErrors[0].includes('unverified.user@university.edu'), false);
-    pass('resendVerification() logs safe diagnostics, restores previous token hash, and preserves HTTP 503 message');
-
-    // 5. forgotPassword() preserves 503 response, rolls back reset token fields, and logs safely
-    loggedErrors.length = 0;
     let forgotSaveCalls = 0;
     const mockResetUser = {
       _id: '676000000000000000000003',
@@ -234,9 +281,7 @@ async function runDiagnosticsSuite() {
         forgotSaveCalls += 1;
       }
     };
-    User.findOne = () => ({
-      select: async () => mockResetUser
-    });
+    User.findOne = () => ({ select: async () => mockResetUser });
 
     const forgotRes = createMockRes();
     let forgotNextErr = null;
@@ -250,7 +295,6 @@ async function runDiagnosticsSuite() {
 
     assert.equal(forgotNextErr, null);
     assert.equal(forgotRes.statusCode, 503);
-    assert.equal(forgotRes.body.success, false);
     assert.equal(forgotRes.body.message, 'Email delivery service is temporarily unavailable. Please try again later.');
     assert.equal(forgotSaveCalls, 2);
     assert.equal(mockResetUser.passwordResetTokenHash, 'prev_reset_hash');
@@ -259,24 +303,23 @@ async function runDiagnosticsSuite() {
     assert.equal(loggedErrors[0].includes('smtp_secret_user_123'), false);
     assert.equal(loggedErrors[0].includes('smtp_super_secret_pass_999'), false);
     assert.equal(loggedErrors[0].includes('reset.user@university.edu'), false);
-    pass('forgotPassword() logs safe diagnostics, restores previous reset hash, and preserves HTTP 503 message');
+    pass('forgotPassword() preserves 503 error, restores reset token hash, and logs sanitized diagnostics');
 
     console.log('\n================================================================');
-    console.log(`EMAIL DIAGNOSTICS SUITE RESULT: ${passed}/${passed} CHECKS PASSED`);
+    console.log(`NO-VERIFICATION AUTH & DIAGNOSTICS SUITE: ${passed}/${passed} CHECKS PASSED`);
     console.log('================================================================');
   } finally {
     console.error = origConsoleError;
     User.findOne = origUserMethods.findOne;
+    User.findById = origUserMethods.findById;
     User.create = origUserMethods.create;
-    User.deleteOne = origUserMethods.deleteOne;
     process.env = prevEnv;
-    if (smtpServer) {
-      await new Promise((resolve) => smtpServer.close(resolve));
-    }
+    if (httpServer) await new Promise((resolve) => httpServer.close(resolve));
+    if (smtpServer) await new Promise((resolve) => smtpServer.close(resolve));
   }
 }
 
-runDiagnosticsSuite().catch((err) => {
-  console.error('EMAIL DIAGNOSTICS SUITE FAILED:', err);
+runSuite().catch((err) => {
+  console.error('TEST SUITE FAILED:', err);
   process.exit(1);
 });

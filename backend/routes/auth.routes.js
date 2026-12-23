@@ -2,8 +2,6 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import {
   register,
-  verifyEmail,
-  resendVerification,
   login,
   demoLogin,
   forgotPassword,
@@ -92,14 +90,11 @@ export const createDemoLoginRateLimiter = (maxRequests = 20) =>
 const loginRateLimiter = createLoginRateLimiter(10);
 const demoLoginRateLimiter = createDemoLoginRateLimiter(20);
 const registerRateLimiter = createRegisterRateLimiter();
-const resendVerificationRateLimiter = createEmailActionRateLimiter(5);
 const forgotPasswordRateLimiter = createEmailActionRateLimiter(5);
 const tokenVerificationRateLimiter = createEmailActionRateLimiter(20);
 
 // Public authentication endpoints (with dedicated rate limiting)
 router.post('/register', registerRateLimiter, register);
-router.post('/verify-email', tokenVerificationRateLimiter, verifyEmail);
-router.post('/resend-verification', resendVerificationRateLimiter, resendVerification);
 router.post('/login', loginRateLimiter, login);
 router.post('/demo-login', demoLoginRateLimiter, demoLogin);
 router.post('/forgot-password', forgotPasswordRateLimiter, forgotPassword);

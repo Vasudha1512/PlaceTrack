@@ -177,22 +177,10 @@ async function runBrowserE2E() {
       await page.selectOption('select[name="department"]', 'Computer Science & Engineering');
       await page.click('button[type="submit"]');
 
-      await page.waitForSelector('text=Verify Your Email Address', { timeout: 8000 });
-      const stuVerifyToken = extractToken(studentEmail);
-      if (!stuVerifyToken) throw new Error('Verification email token not dispatched');
-
-      await page.goto(`http://127.0.0.1:${FRONTEND_PORT}/verify-email?token=${stuVerifyToken}`, { waitUntil: 'networkidle' });
-      await page.waitForSelector('text=Email Verified Successfully', { timeout: 8000 });
-
-      await page.goto(`http://127.0.0.1:${FRONTEND_PORT}/login/student`, { waitUntil: 'networkidle' });
-      await page.fill('input[name="email"]', studentEmail);
-      await page.fill('input[name="password"]', studentPassword);
-      await page.click('button[type="submit"]');
-
-      // Wait for redirect to student dashboard
+      // Registration signs student in immediately and redirects to Student Dashboard
       await page.waitForURL('**/student/dashboard', { timeout: 8000 });
       await page.waitForSelector('text=Dashboard');
-      pass(2, 'Student registers, verifies email, logs in, and redirects to Student Dashboard', `URL=${page.url()}`);
+      pass(2, 'Student registers and signs in immediately to Student Dashboard without email verification', `URL=${page.url()}`);
     } catch (err) {
       fail(2, 'Student registration failed', err);
     }
@@ -255,18 +243,6 @@ async function runBrowserE2E() {
       await page.goto(`http://127.0.0.1:${FRONTEND_PORT}/register/recruiter`, { waitUntil: 'networkidle' });
       await page.fill('input[name="companyName"]', `Cyberdyne Systems ${TEST_ID}`);
       await page.fill('input[name="designation"]', 'Director of Engineering');
-      await page.fill('input[name="email"]', recruiterEmail);
-      await page.fill('input[name="password"]', recruiterPassword);
-      await page.click('button[type="submit"]');
-
-      await page.waitForSelector('text=Verify Your Corporate Email', { timeout: 8000 });
-      const recVerifyToken = extractToken(recruiterEmail);
-      if (!recVerifyToken) throw new Error('Recruiter verification email token not dispatched');
-
-      await page.goto(`http://127.0.0.1:${FRONTEND_PORT}/verify-email?token=${recVerifyToken}`, { waitUntil: 'networkidle' });
-      await page.waitForSelector('text=Email Verified Successfully', { timeout: 8000 });
-
-      await page.goto(`http://127.0.0.1:${FRONTEND_PORT}/login/recruiter`, { waitUntil: 'networkidle' });
       await page.fill('input[name="email"]', recruiterEmail);
       await page.fill('input[name="password"]', recruiterPassword);
       await page.click('button[type="submit"]');

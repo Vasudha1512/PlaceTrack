@@ -13,8 +13,7 @@ import {
   Globe, 
   Briefcase, 
   ShieldCheck,
-  ArrowRight,
-  MailCheck
+  ArrowRight
 } from 'lucide-react';
 
 const RecruiterRegister = () => {
@@ -28,8 +27,6 @@ const RecruiterRegister = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [validationErrors, setValidationErrors] = useState({});
   const [serverError, setServerError] = useState('');
-  const [verificationSentTo, setVerificationSentTo] = useState('');
-  const [devVerificationUrl, setDevVerificationUrl] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const { register } = useAuth();
@@ -86,7 +83,7 @@ const RecruiterRegister = () => {
     setServerError('');
 
     try {
-      const result = await register({
+      await register({
         email: formData.email.trim(),
         password: formData.password,
         role: 'recruiter',
@@ -96,12 +93,7 @@ const RecruiterRegister = () => {
           companyWebsite: formData.companyWebsite.trim()
         }
       });
-      if (result?.requiresEmailVerification) {
-        setVerificationSentTo(formData.email.trim());
-        setDevVerificationUrl(result.devVerificationUrl || '');
-      } else {
-        navigate('/recruiter/dashboard', { replace: true });
-      }
+      navigate('/recruiter/dashboard', { replace: true });
     } catch (err) {
       setServerError(err.message || 'Registration failed. Please check your company details.');
     } finally {
@@ -129,61 +121,7 @@ const RecruiterRegister = () => {
         </div>
       </div>
 
-      {verificationSentTo ? (
-        <div className="space-y-5">
-          <div className="p-5 bg-blue-50 border border-blue-200 rounded-2xl flex items-start gap-3.5 text-blue-950">
-            <MailCheck className="w-6 h-6 text-blue-600 flex-shrink-0 mt-0.5" />
-            <div className="space-y-1.5">
-              <h3 className="text-sm font-bold">Verify Your Corporate Email</h3>
-              <p className="text-xs leading-relaxed text-blue-900">
-                We sent a verification link to <span className="font-semibold">{verificationSentTo}</span>. Please confirm your email address before signing in to your Recruiter Portal.
-              </p>
-            </div>
-          </div>
-
-          {devVerificationUrl && (
-            <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl space-y-2.5 text-amber-950">
-              <p className="text-xs font-bold uppercase tracking-wider text-amber-800">
-                Local Development Verification Preview (No SMTP)
-              </p>
-              <p className="text-xs leading-relaxed text-amber-900">
-                SMTP is not configured locally, so email verification stays enabled via this development preview link:
-              </p>
-              <Link
-                to={(() => {
-                  try {
-                    const parsed = new URL(devVerificationUrl);
-                    return `${parsed.pathname}${parsed.search}`;
-                  } catch {
-                    return devVerificationUrl;
-                  }
-                })()}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition"
-              >
-                <span>Verify Email Now (Local Dev)</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-          )}
-
-          <div className="flex flex-col sm:flex-row gap-3">
-            <Link
-              to="/login/recruiter"
-              className="flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl shadow-xs text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 transition"
-            >
-              <span>Go to Recruiter Sign In</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-            <Link
-              to="/resend-verification"
-              className="flex items-center justify-center py-3 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-            >
-              Resend Email
-            </Link>
-          </div>
-        </div>
-      ) : (
-        <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+      <form className="space-y-4" onSubmit={handleSubmit} noValidate>
         {/* Row 1: Company Name & Designation */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
@@ -347,7 +285,6 @@ const RecruiterRegister = () => {
           )}
         </button>
       </form>
-      )}
 
       {/* Switcher & Registration Options */}
       <div className="mt-8 pt-6 border-t border-slate-100 flex flex-col gap-4 text-center text-xs">

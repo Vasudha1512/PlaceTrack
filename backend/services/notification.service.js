@@ -187,8 +187,7 @@ export const notifyDriveApproved = async (drive, company, actorId) => {
   if (drive.status === 'active') {
     const candidateStudents = await User.find({
       role: 'student',
-      isActive: true,
-      isEmailVerified: { $ne: false }
+      isActive: true
     }).select('_id studentProfile');
 
     const eligibleStudents = candidateStudents.filter(

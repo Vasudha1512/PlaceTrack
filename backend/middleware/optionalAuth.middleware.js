@@ -47,7 +47,6 @@ export const optionalProtect = async (req, res, next) => {
               if (
                 user &&
                 user.isActive &&
-                user.isEmailVerified !== false &&
                 roleMatches &&
                 tokenVersionMatches
               ) {

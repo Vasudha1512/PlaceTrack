@@ -24,7 +24,6 @@ const StudentLogin = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [validationErrors, setValidationErrors] = useState({});
   const [serverError, setServerError] = useState('');
-  const [needsVerification, setNeedsVerification] = useState(false);
   const [demoQuickFillActive, setDemoQuickFillActive] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -74,7 +73,6 @@ const StudentLogin = () => {
 
     setIsSubmitting(true);
     setServerError('');
-    setNeedsVerification(false);
 
     try {
       const user = demoQuickFillActive
@@ -88,7 +86,6 @@ const StudentLogin = () => {
       }
     } catch (err) {
       setServerError(err.message || 'Authentication failed. Please verify credentials.');
-      setNeedsVerification(Boolean(err.requiresEmailVerification));
     } finally {
       setIsSubmitting(false);
     }
@@ -173,15 +170,6 @@ const StudentLogin = () => {
             <p className="mt-1 text-xs text-rose-600 font-medium">{validationErrors.password}</p>
           )}
         </div>
-
-        {needsVerification && (
-          <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between gap-2 text-xs text-amber-900">
-            <span>Email not verified yet?</span>
-            <Link to="/resend-verification" className="font-bold text-blue-700 hover:underline">
-              Resend verification email
-            </Link>
-          </div>
-        )}
 
         {/* Demo Account Quick-Fill Helper */}
         {showDemoHelper && (

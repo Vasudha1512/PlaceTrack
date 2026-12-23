@@ -11,24 +11,6 @@ export const authService = {
   },
 
   /**
-   * Verify registered email address using single-use token
-   * @param {string} token
-   */
-  async verifyEmail(token) {
-    const response = await api.post('/v1/auth/verify-email', { token });
-    return response.data;
-  },
-
-  /**
-   * Request a fresh email verification link
-   * @param {string} email
-   */
-  async resendVerification(email) {
-    const response = await api.post('/v1/auth/resend-verification', { email });
-    return response.data;
-  },
-
-  /**
    * Authenticate user with email and password
    * @param {string} email
    * @param {string} password

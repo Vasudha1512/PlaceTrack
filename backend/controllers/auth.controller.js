@@ -14,7 +14,6 @@ import {
   hashToken,
   isSmtpConfigured,
   isDevEmailPreviewAllowed,
-  sendVerificationEmail,
   sendPasswordResetEmail
 } from '../services/email.service.js';
 
@@ -50,7 +49,6 @@ const isDemoReservedEmail = (email) => {
 const isProductionNonDemoMode = () =>
   process.env.NODE_ENV === 'production' && process.env.DEMO_MODE !== 'true';
 
-const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
 const sanitizeEmailErrorMessage = (rawMessage) => {
@@ -110,7 +108,7 @@ const logEmailDeliveryFailure = (operation, mailError) => {
 };
 
 /**
- * @desc    Register a new student or recruiter (requires email verification before login)
+ * @desc    Register a new student or recruiter (account active immediately without email verification)
  * @route   POST /api/v1/auth/register
  * @access  Public
  */
@@ -175,15 +173,12 @@ export const register = async (req, res, next) => {
     }
 
     // 5. Build role-specific validated user payload (strict field allowlisting)
-    const { rawToken, tokenHash } = generateSecureToken();
     const userData = {
       email: normalizedEmail,
       password, // Password will be hashed ONCE by User model's pre-save hook
       role,
       isActive: true,
-      isEmailVerified: false,
-      emailVerificationTokenHash: tokenHash,
-      emailVerificationExpires: new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS),
+      isEmailVerified: true,
       tokenVersion: 0
     };
 
@@ -282,197 +277,27 @@ export const register = async (req, res, next) => {
       };
     }
 
-    // Require SMTP in production (or when REQUIRE_SMTP=true); local dev uses preview fallback
-    if (!isSmtpConfigured() && !isDevEmailPreviewAllowed()) {
-      const isProd = process.env.NODE_ENV === 'production';
-      return errorResponse(
-        res,
-        503,
-        isProd
-          ? 'Email verification service is currently unavailable. Please contact the administrator.'
-          : 'SMTP configuration is missing. Configure SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and SMTP_FROM in backend/.env.'
-      );
-    }
-
     // 6. Create user in database (triggers single password hash in pre('save'))
     const user = await User.create(userData);
 
-    // 7. Send verification email (or dev preview in local development); rollback user on failure
-    let mailResult = { devPreview: false, previewUrl: null };
-    try {
-      mailResult = await sendVerificationEmail({
-        to: user.email,
-        name: displayName,
-        rawToken
-      });
-    } catch (mailError) {
-      logEmailDeliveryFailure('register', mailError);
-      await User.deleteOne({ _id: user._id }).catch(() => {});
-      const statusCode = mailError.statusCode || 503;
-      return errorResponse(
-        res,
-        statusCode,
-        process.env.NODE_ENV === 'production'
-          ? 'Unable to send verification email right now. Please try again later.'
-          : mailError.message || 'Failed to deliver verification email.'
-      );
-    }
+    // 7. Issue session JWT immediately so newly registered accounts can sign in right away
+    const token = generateToken({
+      id: user._id,
+      role: user.role,
+      tokenVersion: user.tokenVersion ?? 0
+    });
 
-    // Never return raw verification token in production/SMTP mode or issue active JWT prior to verification
-    const responsePayload = {
+    return res.status(201).json({
       success: true,
-      message: mailResult?.devPreview
-        ? 'Account registered successfully (Local Development Preview). Use the verification link below or in the backend terminal to verify your email before signing in.'
-        : 'Account registered successfully. Please verify your email address using the link sent to your inbox before signing in.',
-      requiresEmailVerification: true,
+      message: 'Account registered successfully. Your account is ready to sign in.',
       timestamp: new Date().toISOString(),
+      token,
       user
-    };
-
-    if (mailResult?.devPreview && isDevEmailPreviewAllowed() && mailResult.previewUrl) {
-      responsePayload.devPreview = true;
-      responsePayload.devVerificationUrl = mailResult.previewUrl;
-    }
-
-    return res.status(201).json(responsePayload);
+    });
   } catch (error) {
     if (error.code === 11000) {
       return errorResponse(res, 409, 'An account with this email address already exists.');
     }
-    next(error);
-  }
-};
-
-/**
- * @desc    Verify account email address using single-use token
- * @route   POST /api/v1/auth/verify-email
- * @access  Public
- */
-export const verifyEmail = async (req, res, next) => {
-  try {
-    const { token } = req.body;
-
-    if (typeof token !== 'string' || !token.trim() || token.trim().length > 256) {
-      return errorResponse(res, 400, 'Invalid or missing verification token.');
-    }
-
-    const tokenHash = hashToken(token.trim());
-    const user = await User.findOne({ emailVerificationTokenHash: tokenHash }).select(
-      '+emailVerificationTokenHash +emailVerificationExpires'
-    );
-
-    if (!user) {
-      return errorResponse(res, 400, 'Invalid or already used verification token.');
-    }
-
-    if (!user.emailVerificationExpires || user.emailVerificationExpires.getTime() < Date.now()) {
-      return errorResponse(res, 400, 'Verification token has expired. Please request a new verification email.');
-    }
-
-    user.isEmailVerified = true;
-    user.emailVerificationTokenHash = undefined;
-    user.emailVerificationExpires = undefined;
-    await user.save();
-
-    return successResponse(
-      res,
-      200,
-      'Email verified successfully. You may now sign in to your account.',
-      { role: user.role }
-    );
-  } catch (error) {
-    next(error);
-  }
-};
-
-/**
- * @desc    Resend email verification link (generic response prevents account enumeration)
- * @route   POST /api/v1/auth/resend-verification
- * @access  Public (strictly rate limited)
- */
-export const resendVerification = async (req, res, next) => {
-  try {
-    const { email } = req.body;
-
-    if (typeof email !== 'string' || !email.trim()) {
-      return errorResponse(res, 400, 'Please provide your email address.');
-    }
-
-    const normalizedEmail = email.toLowerCase().trim();
-    if (!/^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,})+$/.test(normalizedEmail)) {
-      return errorResponse(res, 400, 'Please provide a valid email address.');
-    }
-
-    if (!isSmtpConfigured() && !isDevEmailPreviewAllowed()) {
-      const isProd = process.env.NODE_ENV === 'production';
-      return errorResponse(
-        res,
-        503,
-        isProd
-          ? 'Email delivery service is currently unavailable. Please contact the administrator.'
-          : 'SMTP configuration is missing. Configure SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and SMTP_FROM in backend/.env.'
-      );
-    }
-
-    const isDevPreviewOnly = !isSmtpConfigured() && isDevEmailPreviewAllowed();
-    const genericMsg =
-      'If an unverified account matches this email address, a new verification link has been sent.';
-
-    if (isProductionNonDemoMode() && isDemoReservedEmail(normalizedEmail)) {
-      return successResponse(res, 200, genericMsg);
-    }
-
-    const user = await User.findOne({ email: normalizedEmail }).select(
-      '+emailVerificationTokenHash +emailVerificationExpires'
-    );
-    if (!user || user.isEmailVerified !== false || !user.isActive) {
-      return successResponse(
-        res,
-        200,
-        genericMsg,
-        isDevPreviewOnly ? { devPreview: true } : undefined
-      );
-    }
-
-    const prevTokenHash = user.emailVerificationTokenHash;
-    const prevExpires = user.emailVerificationExpires;
-    const { rawToken, tokenHash } = generateSecureToken();
-    user.emailVerificationTokenHash = tokenHash;
-    user.emailVerificationExpires = new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS);
-    await user.save();
-
-    const displayName =
-      user.studentProfile?.fullName ||
-      user.recruiterProfile?.companyName ||
-      user.email.split('@')[0];
-
-    try {
-      await sendVerificationEmail({
-        to: user.email,
-        name: displayName,
-        rawToken
-      });
-    } catch (mailError) {
-      logEmailDeliveryFailure('resendVerification', mailError);
-      user.emailVerificationTokenHash = prevTokenHash;
-      user.emailVerificationExpires = prevExpires;
-      await user.save().catch(() => {});
-      return errorResponse(
-        res,
-        mailError.statusCode || 503,
-        process.env.NODE_ENV === 'production'
-          ? 'Email delivery service is temporarily unavailable. Please try again later.'
-          : mailError.message || 'Failed to deliver verification email.'
-      );
-    }
-
-    return successResponse(
-      res,
-      200,
-      genericMsg,
-      isDevPreviewOnly ? { devPreview: true } : undefined
-    );
-  } catch (error) {
     next(error);
   }
 };
@@ -515,22 +340,12 @@ export const login = async (req, res, next) => {
       return errorResponse(res, 401, 'Invalid email or password.');
     }
 
-    // 4. Reject unverified accounts (checked after valid password to prevent enumeration)
-    if (user.isEmailVerified === false) {
-      return res.status(403).json({
-        success: false,
-        message: 'Please verify your email address before signing in. Check your inbox or request a new verification email.',
-        requiresEmailVerification: true,
-        timestamp: new Date().toISOString()
-      });
-    }
-
-    // 5. Reject inactive accounts
+    // 4. Reject inactive accounts
     if (!user.isActive) {
       return errorResponse(res, 403, 'Your account is deactivated. Please contact the administrator.');
     }
 
-    // 6. Generate JWT token including id, role, and tokenVersion
+    // 5. Generate JWT token including id, role, and tokenVersion
     const token = generateToken({
       id: user._id,
       role: user.role,
@@ -779,10 +594,6 @@ export const demoLogin = async (req, res, next) => {
         return errorResponse(res, 403, 'Demo account role mismatch. Login aborted safely.');
       }
 
-      if (user.isEmailVerified === false) {
-        return errorResponse(res, 403, 'Demo account email is not verified.');
-      }
-
       if (!user.isActive) {
         return errorResponse(res, 403, 'Demo account is deactivated.');
       }
@@ -828,8 +639,6 @@ export const logout = (req, res) => {
 
 export default {
   register,
-  verifyEmail,
-  resendVerification,
   login,
   demoLogin,
   forgotPassword,
