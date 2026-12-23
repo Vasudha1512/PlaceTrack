@@ -1,27 +1,58 @@
-/**
- * Normalizes a single configured origin entry by stripping accidental wrapping quotes,
- * whitespace, and trailing slashes (browsers omit trailing slashes in the Origin header).
- */
-export const normalizeOrigin = (rawOrigin) => {
-  if (typeof rawOrigin !== 'string') return '';
-  return rawOrigin
-    .trim()
-    .replace(/^['"]|['"]$/g, '')
-    .trim()
-    .replace(/\/+$/, '');
+const INVISIBLE_CHAR_REGEX = /[\uFEFF\u200B-\u200D\u2060\u00A0]/g;
+const WRAPPING_QUOTES_REGEX = /^['"\u2018\u2019\u201C\u201D]+|['"\u2018\u2019\u201C\u201D]+$/g;
+const CLIENT_URL_PREFIX_REGEX = /^CLIENT_URL\s*=\s*/i;
+
+const cleanRawFragment = (value) => {
+  if (typeof value !== 'string') return '';
+  let cleaned = value.replace(INVISIBLE_CHAR_REGEX, '').trim();
+  cleaned = cleaned.replace(WRAPPING_QUOTES_REGEX, '').trim();
+  cleaned = cleaned.replace(CLIENT_URL_PREFIX_REGEX, '').trim();
+  cleaned = cleaned.replace(WRAPPING_QUOTES_REGEX, '').trim();
+  return cleaned;
 };
 
 /**
- * Parses comma-separated origins from CLIENT_URL into a clean, deduplicated array.
+ * Normalizes a single origin entry:
+ * - Strips BOM, zero-width, NBSP characters, wrapping quotes (ordinary & smart), and accidental CLIENT_URL= prefix.
+ * - Preserves '*' only as an explicit wildcard token (blocked in production by JWT startup guard and corsOptions).
+ * - Canonicalizes valid HTTP/HTTPS URLs using URL.origin (lowercases scheme/host, strips default ports, paths, and trailing slashes).
+ * - Rejects malformed or non-HTTP(S) entries by returning ''.
+ */
+export const normalizeOrigin = (rawOrigin) => {
+  const cleaned = cleanRawFragment(rawOrigin);
+  if (!cleaned) return '';
+
+  if (cleaned === '*') {
+    return '*';
+  }
+
+  try {
+    const parsed = new URL(cleaned);
+    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) {
+      return '';
+    }
+    if (parsed.username || parsed.password) {
+      return '';
+    }
+    return parsed.origin;
+  } catch {
+    return '';
+  }
+};
+
+/**
+ * Parses comma-, semicolon-, or newline-separated origins from CLIENT_URL into a clean, deduplicated array.
  */
 export const parseConfiguredOrigins = (clientUrl) => {
-  if (typeof clientUrl !== 'string' || !clientUrl.trim()) {
+  const preCleaned = cleanRawFragment(clientUrl);
+  if (!preCleaned) {
     return [];
   }
+
   return Array.from(
     new Set(
-      clientUrl
-        .split(',')
+      preCleaned
+        .split(/[,;\r\n]+/)
         .map((entry) => normalizeOrigin(entry))
         .filter(Boolean)
     )
@@ -63,9 +94,14 @@ export const createCorsOptions = (options = {}) => {
 
       const normalizedRequestOrigin = normalizeOrigin(origin);
       if (
-        allowedOrigins.includes(normalizedRequestOrigin) ||
-        (!isProduction && allowedOrigins.includes('*'))
+        normalizedRequestOrigin &&
+        normalizedRequestOrigin !== '*' &&
+        allowedOrigins.includes(normalizedRequestOrigin)
       ) {
+        return callback(null, true);
+      }
+
+      if (!isProduction && allowedOrigins.includes('*')) {
         return callback(null, true);
       }
 

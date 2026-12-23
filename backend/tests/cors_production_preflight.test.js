@@ -1,9 +1,13 @@
 /**
  * PlaceTrack — CORS Normalization & Production Preflight Regression Suite
- * Verifies exact origin normalization (trailing slashes, quotes, spaces),
- * OPTIONS preflight handling before auth/rate-limiting middlewares,
- * POST /api/v1/auth/demo-login + /api/v1/auth/login response CORS headers,
- * and strict rejection of unauthorized or wildcard origins in production.
+ * Covers:
+ * - Exact Vercel origin acceptance in production
+ * - Whitespace, BOM, zero-width characters, NBSP, ordinary and smart quotes
+ * - Accidental CLIENT_URL= prefix
+ * - Comma-, semicolon-, and newline-separated entries
+ * - URL casing, default HTTPS port (:443), and path/trailing-slash normalization
+ * - Strict rejection of unknown, malformed, and wildcard origins in production
+ * - Preservation of development-only localhost & wildcard behavior
  */
 
 import assert from 'node:assert/strict';
@@ -38,39 +42,76 @@ async function runCorsSuite() {
   let srv;
 
   try {
-    // 1. Origin normalization checks
+    // 1. Canonical URL normalization checks
     assert.equal(normalizeOrigin(' https://placetrack-fawn.vercel.app/ '), 'https://placetrack-fawn.vercel.app');
     assert.equal(normalizeOrigin('"https://placetrack-fawn.vercel.app/"'), 'https://placetrack-fawn.vercel.app');
+    assert.equal(normalizeOrigin('\uFEFF\u200B\u00A0\u201Chttps://placetrack-fawn.vercel.app/\u201D\u200D'), 'https://placetrack-fawn.vercel.app');
+    assert.equal(normalizeOrigin('CLIENT_URL="https://placetrack-fawn.vercel.app/"'), 'https://placetrack-fawn.vercel.app');
+    assert.equal(normalizeOrigin('HTTPS://PlaceTrack-Fawn.vercel.app:443/login/student?next=/'), 'https://placetrack-fawn.vercel.app');
+    assert.equal(normalizeOrigin('ftp://placetrack-fawn.vercel.app'), '');
+    assert.equal(normalizeOrigin('not-a-valid-origin'), '');
+    assert.equal(normalizeOrigin('https://user:pass@placetrack-fawn.vercel.app'), '');
+    pass('normalizeOrigin handles BOM, zero-width, smart quotes, CLIENT_URL= prefix, casing, default ports, paths, and rejects malformed URLs');
+
+    // 2. Comma-, semicolon-, and newline-separated entries
     assert.deepEqual(
-      parseConfiguredOrigins(' "https://placetrack-fawn.vercel.app/", https://custom.example.com/// '),
-      ['https://placetrack-fawn.vercel.app', 'https://custom.example.com']
+      parseConfiguredOrigins(
+        'CLIENT_URL=\u201Chttps://placetrack-fawn.vercel.app/\u201D;\nhttps://PREVIEW.example.com:443/app, invalid-entry\nhttp://localhost:5173/'
+      ),
+      ['https://placetrack-fawn.vercel.app', 'https://preview.example.com', 'http://localhost:5173']
     );
     assert.deepEqual(
-      buildAllowedOrigins({ isProduction: true, clientUrl: 'https://placetrack-fawn.vercel.app/' }),
+      buildAllowedOrigins({ isProduction: true, clientUrl: ' \uFEFFCLIENT_URL=https://placetrack-fawn.vercel.app/ ' }),
       ['https://placetrack-fawn.vercel.app']
     );
-    pass('CLIENT_URL parsing strips wrapping quotes, whitespace, and trailing slashes');
+    pass('parseConfiguredOrigins supports comma, semicolon, and newline delimiters cleanly');
 
-    // 2. Production guard continues blocking wildcard '*' and empty CLIENT_URL
+    // 3. Development defaults and dev-only wildcard preserved
+    const devOrigins = buildAllowedOrigins({ isProduction: false, clientUrl: '' });
+    assert.ok(devOrigins.includes('http://localhost:5173'));
+    assert.ok(devOrigins.includes('http://127.0.0.1:5173'));
+
+    const devWildcardOpts = createCorsOptions({ isProduction: false, clientUrl: '*' });
+    await new Promise((resolve, reject) => {
+      devWildcardOpts.origin('https://any-dev-preview.example.com', (err, ok) => {
+        if (err || !ok) return reject(err || new Error('Expected dev wildcard allow'));
+        resolve();
+      });
+    });
+    pass('Development default localhost origins and dev-only wildcard behavior preserved');
+
+    // 4. Production guard continues blocking wildcard '*', empty, and invalid CLIENT_URL
     process.env.NODE_ENV = 'production';
     process.env.DEMO_MODE = 'false';
     process.env.JWT_SECRET = 'cors_suite_high_entropy_production_secret_key_over_32_chars';
     process.env.MONGODB_URI = 'mongodb+srv://u:p@cluster.mongodb.net/placetrack';
     process.env.DEMO_MONGODB_URI = 'mongodb+srv://u:p@cluster.mongodb.net/placetrack_demo';
 
-    for (const badClientUrl of ['', '   ', '*', '"*"', '*/']) {
+    for (const badClientUrl of ['', '   ', '*', '"*"', '*/', 'https://placetrack-fawn.vercel.app, *', 'not-a-url']) {
       process.env.CLIENT_URL = badClientUrl;
-      assert.throws(() => validateProductionSecurityConfig(), /CLIENT_URL/);
+      assert.throws(() => validateProductionSecurityConfig(), /CLIENT_URL/, `Expected throw for CLIENT_URL='${badClientUrl}'`);
     }
-    process.env.CLIENT_URL = 'https://placetrack-fawn.vercel.app/';
+    process.env.CLIENT_URL = '\uFEFFCLIENT_URL=\u201Chttps://PlaceTrack-Fawn.vercel.app:443/login\u201D;\nhttps://other.example.com/';
     validateProductionSecurityConfig();
-    pass('Production security guard rejects empty/wildcard CLIENT_URL and accepts normalized origin');
+    pass('Production security guard rejects empty, malformed, and wildcard CLIENT_URL while accepting normalized Vercel origin');
 
-    // 3. Full Express middleware chain test (cors -> options -> json -> dbScope -> authRoutes -> errorHandler)
+    // 5. Production wildcard never allowed even if createCorsOptions is invoked directly with '*'
+    const prodWildcardGuard = createCorsOptions({ isProduction: true, clientUrl: '*' });
+    await new Promise((resolve, reject) => {
+      prodWildcardGuard.origin('https://placetrack-fawn.vercel.app', (err) => {
+        if (!err || !err.message.includes('CORS policy violation')) {
+          return reject(new Error('Production must never allow arbitrary origins via *'));
+        }
+        resolve();
+      });
+    });
+    pass('Production CORS option handler never permits wildcard * origins');
+
+    // 6. Full Express middleware chain test (cors -> options -> json -> dbScope -> authRoutes -> errorHandler)
     const app = express();
     const corsOpts = createCorsOptions({
       isProduction: true,
-      clientUrl: 'https://placetrack-fawn.vercel.app/'
+      clientUrl: '\uFEFFCLIENT_URL=\u201Chttps://PlaceTrack-Fawn.vercel.app:443/\u201D\n; https://secondary.example.com/path'
     });
     const corsMw = cors(corsOpts);
     app.use(corsMw);
@@ -85,7 +126,7 @@ async function runCorsSuite() {
     const allowedOrigin = 'https://placetrack-fawn.vercel.app';
     const disallowedOrigin = 'https://untrusted.example.com';
 
-    // 3a. Preflight OPTIONS for /api/v1/auth/demo-login & /api/v1/auth/login succeed with 204
+    // 6a. Preflight OPTIONS for /api/v1/auth/demo-login & /api/v1/auth/login succeed with 204
     for (const path of ['/api/v1/auth/demo-login', '/api/v1/auth/login']) {
       const preflight = await fetch(`${base}${path}`, {
         method: 'OPTIONS',
@@ -101,9 +142,9 @@ async function runCorsSuite() {
       assert.ok(preflight.headers.get('access-control-allow-methods')?.includes('POST'));
       assert.ok(preflight.headers.get('access-control-allow-headers')?.toLowerCase().includes('content-type'));
     }
-    pass('OPTIONS preflights for demo-login and login return 204 with full CORS headers even when CLIENT_URL had trailing slash');
+    pass('OPTIONS preflights for demo-login and login return 204 with full CORS headers under messy CLIENT_URL formatting');
 
-    // 3b. Actual POST /api/v1/auth/demo-login from allowed origin preserves ACAO header on error/503 responses
+    // 6b. Actual POST /api/v1/auth/demo-login from allowed origin exposes readable response with ACAO header
     const demoPost = await fetch(`${base}/api/v1/auth/demo-login`, {
       method: 'POST',
       headers: { Origin: allowedOrigin, 'Content-Type': 'application/json' },
@@ -116,7 +157,7 @@ async function runCorsSuite() {
     assert.ok(demoJson.message.includes('demo database'));
     pass('POST /api/v1/auth/demo-login exposes readable JSON response with Access-Control-Allow-Origin');
 
-    // 3c. Disallowed origins remain strictly blocked with HTTP 403 and no ACAO header
+    // 6c. Disallowed origins remain strictly blocked with HTTP 403 and zero ACAO header
     const blockedPreflight = await fetch(`${base}/api/v1/auth/demo-login`, {
       method: 'OPTIONS',
       headers: { Origin: disallowedOrigin, 'Access-Control-Request-Method': 'POST' }

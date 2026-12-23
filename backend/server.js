@@ -13,7 +13,7 @@ import adminRoutes from './routes/admin.routes.js';
 import notificationRoutes from './routes/notification.routes.js';
 import resumeRoutes from './routes/resume.routes.js';
 import { resolveRequestDbScopeMiddleware } from './middleware/dbScope.middleware.js';
-import { createCorsOptions } from './config/cors.js';
+import { createCorsOptions, buildAllowedOrigins } from './config/cors.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 // Load environment variables
@@ -47,6 +47,7 @@ app.use((req, res, next) => {
 });
 
 // Core CORS Middleware (runs before body parsers, auth, and route handlers)
+const allowedOrigins = buildAllowedOrigins({ isProduction, clientUrl: process.env.CLIENT_URL });
 const corsOptions = createCorsOptions({ isProduction, clientUrl: process.env.CLIENT_URL });
 const corsMiddleware = cors(corsOptions);
 app.use(corsMiddleware);
@@ -143,7 +144,12 @@ app.use(errorHandler);
 
 // Start Server
 const server = app.listen(PORT, () => {
+  const renderCommit = typeof process.env.RENDER_GIT_COMMIT === 'string' ? process.env.RENDER_GIT_COMMIT.trim() : '';
   console.log(`🚀 PlaceTrack backend server running on port ${PORT} in ${process.env.NODE_ENV || 'development'} mode`);
+  if (renderCommit) {
+    console.log(`🏷️  Deploy commit: ${renderCommit}`);
+  }
+  console.log(`🌐 CORS allowed origins (${allowedOrigins.length}): ${allowedOrigins.length > 0 ? allowedOrigins.join(', ') : '(none)'}`);
   console.log(`📡 Health Check: http://localhost:${PORT}/api/health`);
   console.log(`🏢 Companies API: http://localhost:${PORT}/api/v1/companies`);
   console.log(`💼 Drives API: http://localhost:${PORT}/api/v1/drives`);
