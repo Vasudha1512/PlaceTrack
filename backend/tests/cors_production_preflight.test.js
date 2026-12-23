@@ -11,10 +11,20 @@
  */
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 
-import { normalizeOrigin, parseConfiguredOrigins, buildAllowedOrigins, createCorsOptions } from '../config/cors.js';
+import {
+  normalizeOrigin,
+  inspectConfiguredOrigins,
+  parseConfiguredOrigins,
+  buildAllowedOrigins,
+  createCorsOptions
+} from '../config/cors.js';
 import { validateProductionSecurityConfig } from '../utils/jwt.js';
 import { resolveRequestDbScopeMiddleware } from '../middleware/dbScope.middleware.js';
 import authRoutes from '../routes/auth.routes.js';
@@ -80,22 +90,112 @@ async function runCorsSuite() {
     });
     pass('Development default localhost origins and dev-only wildcard behavior preserved');
 
-    // 4. Production guard continues blocking wildcard '*', empty, and invalid CLIENT_URL
+    // 4. Production guard distinguishes missing/empty, wildcard-only, mixed wildcard, and unparseable CLIENT_URL
     process.env.NODE_ENV = 'production';
     process.env.DEMO_MODE = 'false';
     process.env.JWT_SECRET = 'cors_suite_high_entropy_production_secret_key_over_32_chars';
     process.env.MONGODB_URI = 'mongodb+srv://u:p@cluster.mongodb.net/placetrack';
     process.env.DEMO_MONGODB_URI = 'mongodb+srv://u:p@cluster.mongodb.net/placetrack_demo';
 
-    for (const badClientUrl of ['', '   ', '*', '"*"', '*/', 'https://placetrack-fawn.vercel.app, *', 'not-a-url']) {
-      process.env.CLIENT_URL = badClientUrl;
-      assert.throws(() => validateProductionSecurityConfig(), /CLIENT_URL/, `Expected throw for CLIENT_URL='${badClientUrl}'`);
+    const emptyInspect = inspectConfiguredOrigins('   ');
+    assert.equal(emptyInspect.configuredEntryCount, 0);
+    assert.equal(emptyInspect.acceptedOriginCount, 0);
+
+    for (const emptyClientUrl of [undefined, '', '   ', 'CLIENT_URL=']) {
+      if (emptyClientUrl === undefined) {
+        delete process.env.CLIENT_URL;
+      } else {
+        process.env.CLIENT_URL = emptyClientUrl;
+      }
+      assert.throws(
+        () => validateProductionSecurityConfig(),
+        /CLIENT_URL is missing or empty/i,
+        `Expected missing/empty message for CLIENT_URL='${emptyClientUrl}'`
+      );
     }
+
+    for (const wildcardOnlyUrl of ['*', '"*"', '*, "*"']) {
+      process.env.CLIENT_URL = wildcardOnlyUrl;
+      assert.throws(
+        () => validateProductionSecurityConfig(),
+        /CLIENT_URL contains only wildcard \(\*\) entries/i,
+        `Expected wildcard-only message for CLIENT_URL='${wildcardOnlyUrl}'`
+      );
+    }
+
+    process.env.CLIENT_URL = 'https://placetrack-fawn.vercel.app, *';
+    assert.throws(
+      () => validateProductionSecurityConfig(),
+      /CLIENT_URL contains wildcard \(\*\) entries/i,
+      'Expected wildcard rejection when * is mixed with valid origins'
+    );
+
+    for (const invalidClientUrl of ['*/', 'not-a-url', 'placetrack-fawn.vercel.app', 'ftp://placetrack-fawn.vercel.app']) {
+      process.env.CLIENT_URL = invalidClientUrl;
+      assert.throws(
+        () => validateProductionSecurityConfig(),
+        /CLIENT_URL entries failed URL normalization/i,
+        `Expected URL normalization message for CLIENT_URL='${invalidClientUrl}'`
+      );
+    }
+
+    // Verify safe diagnostics log counts BEFORE throwing and never expose secrets or raw CLIENT_URL
+    const capturedInfo = [];
+    const origConsoleInfo = console.info;
+    console.info = (...args) => capturedInfo.push(args.join(' '));
+    try {
+      process.env.CLIENT_URL = 'placetrack-fawn.vercel.app';
+      assert.throws(() => validateProductionSecurityConfig(), /failed URL normalization/i);
+    } finally {
+      console.info = origConsoleInfo;
+    }
+    assert.equal(capturedInfo.length, 1);
+    assert.match(
+      capturedInfo[0],
+      /\[CORS Startup Check\] CLIENT_URL configured entries: 1, accepted origins: 0, wildcards: 0, rejected entries: 1/
+    );
+    assert.equal(capturedInfo[0].includes('placetrack-fawn.vercel.app'), false);
+    assert.equal(capturedInfo[0].includes(process.env.JWT_SECRET), false);
+
+    // Verify clean Vercel URL and messy-but-valid Vercel URL both pass
+    process.env.CLIENT_URL = 'https://placetrack-fawn.vercel.app';
+    validateProductionSecurityConfig();
     process.env.CLIENT_URL = '\uFEFFCLIENT_URL=\u201Chttps://PlaceTrack-Fawn.vercel.app:443/login\u201D;\nhttps://other.example.com/';
     validateProductionSecurityConfig();
-    pass('Production security guard rejects empty, malformed, and wildcard CLIENT_URL while accepting normalized Vercel origin');
+    pass('Production security guard distinguishes empty, wildcard, and unparseable CLIENT_URL with pre-error safe diagnostics');
 
-    // 5. Production wildcard never allowed even if createCorsOptions is invoked directly with '*'
+    // 4b. Subprocess server.js startup verifies diagnostics print before validation crash without leaking secrets
+    const __filename = fileURLToPath(import.meta.url);
+    const serverPath = path.resolve(path.dirname(__filename), '..', 'server.js');
+    const badEntrySubprocess = spawnSync(process.execPath, [serverPath], {
+      cwd: os.tmpdir(),
+      env: {
+        ...process.env,
+        NODE_ENV: 'production',
+        DEMO_MODE: 'false',
+        JWT_SECRET: 'subprocess_secret_value_should_never_be_logged_over_32_chars',
+        MONGODB_URI: 'mongodb+srv://dbuser:dbsecret@cluster.mongodb.net/placetrack',
+        DEMO_MONGODB_URI: '',
+        CLIENT_URL: 'placetrack-fawn.vercel.app'
+      },
+      encoding: 'utf8',
+      timeout: 10000
+    });
+    assert.notEqual(badEntrySubprocess.status, 0);
+    assert.match(
+      badEntrySubprocess.stdout,
+      /\[CORS Startup Check\] CLIENT_URL configured entries: 1, accepted origins: 0, wildcards: 0, rejected entries: 1/
+    );
+    assert.match(badEntrySubprocess.stderr, /CLIENT_URL entries failed URL normalization/);
+    assert.equal(badEntrySubprocess.stdout.includes('subprocess_secret_value'), false);
+    assert.equal(badEntrySubprocess.stderr.includes('subprocess_secret_value'), false);
+    assert.equal(badEntrySubprocess.stdout.includes('dbsecret'), false);
+    assert.equal(badEntrySubprocess.stderr.includes('dbsecret'), false);
+    assert.equal(badEntrySubprocess.stdout.includes('placetrack-fawn.vercel.app'), false);
+    pass('Subprocess server.js startup prints safe CORS diagnostics before crashing on invalid CLIENT_URL');
+
+    // 5. Production wildcard never allowed even if createCorsOptions is invoked directly with '*',
+    //    while clean Vercel URL is allowed and unknown origins are rejected
     const prodWildcardGuard = createCorsOptions({ isProduction: true, clientUrl: '*' });
     await new Promise((resolve, reject) => {
       prodWildcardGuard.origin('https://placetrack-fawn.vercel.app', (err) => {
@@ -105,7 +205,25 @@ async function runCorsSuite() {
         resolve();
       });
     });
-    pass('Production CORS option handler never permits wildcard * origins');
+    const cleanVercelCors = createCorsOptions({
+      isProduction: true,
+      clientUrl: 'https://placetrack-fawn.vercel.app'
+    });
+    await new Promise((resolve, reject) => {
+      cleanVercelCors.origin('https://placetrack-fawn.vercel.app', (err, ok) => {
+        if (err || !ok) return reject(err || new Error('Clean Vercel URL should be allowed'));
+        resolve();
+      });
+    });
+    await new Promise((resolve, reject) => {
+      cleanVercelCors.origin('https://unknown-origin.example.com', (err) => {
+        if (!err || !err.message.includes('CORS policy violation')) {
+          return reject(new Error('Unknown origin should be rejected under clean Vercel CLIENT_URL'));
+        }
+        resolve();
+      });
+    });
+    pass('Clean Vercel URL passes while wildcard * and unknown origins remain strictly rejected');
 
     // 6. Full Express middleware chain test (cors -> options -> json -> dbScope -> authRoutes -> errorHandler)
     const app = express();

@@ -41,23 +41,71 @@ export const normalizeOrigin = (rawOrigin) => {
 };
 
 /**
- * Parses comma-, semicolon-, or newline-separated origins from CLIENT_URL into a clean, deduplicated array.
+ * Inspects CLIENT_URL and returns safe origin-parsing counts alongside deduplicated entries.
+ * Preserves strict http(s) URL normalization without expanding delimiters or loosening validation.
  */
-export const parseConfiguredOrigins = (clientUrl) => {
+export const inspectConfiguredOrigins = (clientUrl) => {
   const preCleaned = cleanRawFragment(clientUrl);
   if (!preCleaned) {
-    return [];
+    return {
+      configuredEntryCount: 0,
+      acceptedOrigins: [],
+      acceptedOriginCount: 0,
+      wildcardCount: 0,
+      invalidEntryCount: 0,
+      normalizedEntries: []
+    };
   }
 
-  return Array.from(
-    new Set(
-      preCleaned
-        .split(/[,;\r\n]+/)
-        .map((entry) => normalizeOrigin(entry))
-        .filter(Boolean)
-    )
-  );
+  const rawEntries = preCleaned
+    .split(/[,;\r\n]+/)
+    .map((entry) => cleanRawFragment(entry))
+    .filter(Boolean);
+
+  if (rawEntries.length === 0) {
+    return {
+      configuredEntryCount: 0,
+      acceptedOrigins: [],
+      acceptedOriginCount: 0,
+      wildcardCount: 0,
+      invalidEntryCount: 0,
+      normalizedEntries: []
+    };
+  }
+
+  const normalizedEntries = [];
+  const acceptedSet = new Set();
+  let wildcardCount = 0;
+  let invalidEntryCount = 0;
+
+  for (const entry of rawEntries) {
+    const normalized = normalizeOrigin(entry);
+    if (!normalized) {
+      invalidEntryCount += 1;
+    } else if (normalized === '*') {
+      wildcardCount += 1;
+      normalizedEntries.push('*');
+    } else {
+      acceptedSet.add(normalized);
+      normalizedEntries.push(normalized);
+    }
+  }
+
+  const acceptedOrigins = Array.from(acceptedSet);
+  return {
+    configuredEntryCount: rawEntries.length,
+    acceptedOrigins,
+    acceptedOriginCount: acceptedOrigins.length,
+    wildcardCount,
+    invalidEntryCount,
+    normalizedEntries: Array.from(new Set(normalizedEntries))
+  };
 };
+
+/**
+ * Parses comma-, semicolon-, or newline-separated origins from CLIENT_URL into a clean, deduplicated array.
+ */
+export const parseConfiguredOrigins = (clientUrl) => inspectConfiguredOrigins(clientUrl).normalizedEntries;
 
 /**
  * Builds the effective CORS origin allowlist for the current execution environment.

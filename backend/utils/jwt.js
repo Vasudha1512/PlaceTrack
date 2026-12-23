@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { DEMO_DB_NAME, extractMongoDatabaseName } from '../config/dbContext.js';
-import { parseConfiguredOrigins } from '../config/cors.js';
+import { inspectConfiguredOrigins } from '../config/cors.js';
 
 const DEV_FALLBACK_SECRET = 'placetrack_jwt_development_secret_key_2026';
 
@@ -62,11 +62,32 @@ export const validateProductionSecurityConfig = () => {
     throw new Error('FATAL: Production DEMO_MONGODB_URI must point exclusively to the placetrack_demo database.');
   }
 
-  // 5. Validate production CORS configuration
-  const origins = parseConfiguredOrigins(process.env.CLIENT_URL || '');
-  if (origins.length === 0 || origins.includes('*')) {
+  // 5. Validate production CORS configuration (log safe counts before throwing so startup failures are diagnosable)
+  const corsInspection = inspectConfiguredOrigins(process.env.CLIENT_URL || '');
+  console.info(
+    `[CORS Startup Check] CLIENT_URL configured entries: ${corsInspection.configuredEntryCount}, accepted origins: ${corsInspection.acceptedOriginCount}, wildcards: ${corsInspection.wildcardCount}, rejected entries: ${corsInspection.invalidEntryCount}`
+  );
+
+  if (corsInspection.configuredEntryCount === 0) {
     throw new Error(
-      'FATAL: CLIENT_URL must explicitly list allowed production origin(s) without wildcards (*).'
+      'FATAL: CLIENT_URL is missing or empty in production; explicitly configure at least one valid http(s) origin.'
+    );
+  }
+
+  if (corsInspection.wildcardCount > 0) {
+    if (corsInspection.acceptedOriginCount === 0 && corsInspection.invalidEntryCount === 0) {
+      throw new Error(
+        'FATAL: CLIENT_URL contains only wildcard (*) entries; wildcard CORS origins are prohibited in production.'
+      );
+    }
+    throw new Error(
+      'FATAL: CLIENT_URL contains wildcard (*) entries; wildcard CORS origins are prohibited in production.'
+    );
+  }
+
+  if (corsInspection.acceptedOriginCount === 0) {
+    throw new Error(
+      'FATAL: CLIENT_URL entries failed URL normalization; provide valid http:// or https:// origin(s) without wildcards (*).'
     );
   }
 };
