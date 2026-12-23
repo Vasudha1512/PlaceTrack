@@ -1,0 +1,83 @@
+name: PlaceTrack CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-build:
+    name: Frontend Build & Favicon Assets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.19.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm --prefix frontend ci
+
+      - name: Build frontend production bundle
+        env:
+          VITE_API_BASE_URL: https://placetrack-backend-x2hz.onrender.com/api
+        run: npm --prefix frontend run build
+
+      - name: Verify favicon assets in build output
+        run: |
+          for file in favicon.svg favicon.ico favicon-16x16.png favicon-32x32.png favicon-48x48.png apple-touch-icon.png; do
+            test -f "frontend/dist/$file"
+          done
+
+  backend-tests:
+    name: Backend Test Suites
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.19.0'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm --prefix backend ci
+
+      - name: Run zero-DB unit & CORS security tests
+        run: |
+          node backend/tests/cors_production_preflight.test.js
+          node backend/tests/email_failure_diagnostics.test.js
+
+      - name: Run isolated security & workflow suites
+        run: |
+          node backend/tests/security_auth_audit.test.js
+          node backend/tests/workflow_foundation.test.js
+
+      - name: Run core backend test:all against isolated CI database
+        env:
+          MONGODB_URI: mongodb://127.0.0.1:27017/placetrack_ci_test
+          DEMO_MONGODB_URI: ""
+          JWT_SECRET: ci_test_secret_key_for_automated_github_actions_only
+        run: npm --prefix backend run test:all
