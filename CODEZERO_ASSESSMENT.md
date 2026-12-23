@@ -105,14 +105,14 @@ CodeZero helped investigate a recruiter notification deep-link defect affecting 
 The targeted fix involved:
 
 - `frontend/src/pages/recruiter/Applicants.jsx`
-- `backend/tests/phase22_notification_center.test.js`
+- `backend/tests/notification_center.test.js` *(recorded at the time of Activity 3 as `phase22_notification_center.test.js`, subsequently renamed)*
 
-The implementation was approved and completed as a targeted change. The reported targeted regression suite passed 7/7 checks and the frontend production build passed, with those reported results reviewed by the project owner.
+The implementation was approved and completed as a targeted change. CodeZero reported the targeted notification suite (`7/7` checks) and frontend production build as passing during Activity 3, and the project owner reviewed those reported results.
 
-**Verification:**
+**Verification *(reported during Activity 3 and reviewed by the project owner)*:**
 
-- Targeted notification suite: **7/7 checks passed**
-- Frontend production build: **passed**
+- Targeted notification suite (`notification_center.test.js`, formerly `phase22_notification_center.test.js`): **7/7 checks reported as passed**
+- Frontend production build: **reported as passed**
 
 Three sequenced screenshots from this activity are saved in `docs/screenshots/codezero/` (`activity3-01-bug-investigation.jpg`, `activity3-02-fix-execution.png`, and `activity3-03-verification-summary.jpg`):
 
@@ -121,7 +121,7 @@ Three sequenced screenshots from this activity are saved in `docs/screenshots/co
 
    ![CodeZero Activity 3 - Bug Investigation](docs/screenshots/codezero/activity3-01-bug-investigation.jpg)
 2. **Targeted Fix Implementation & Suite Execution:**
-   Shows the execution trace editing `Applicants.jsx` and `phase22_notification_center.test.js`, running `npm --prefix frontend run build`, and executing the Phase 22 test suite.
+   Shows the historical execution trace editing `Applicants.jsx` and `phase22_notification_center.test.js` (subsequently renamed to `notification_center.test.js`), running `npm --prefix frontend run build`, and executing the notification test suite.
 
    ![CodeZero Activity 3 - Fix Execution](docs/screenshots/codezero/activity3-02-fix-execution.png)
 3. **Verification Summary (`7/7` Phase 22 Checks & Build Pass):**
@@ -138,18 +138,18 @@ The feature involved:
 - `backend/controllers/application.controller.js`
 - `frontend/src/utils/formatters.js`
 - `frontend/src/pages/student/Applications.jsx`
-- `backend/tests/phase23_search_filtering.test.js`
+- `backend/tests/search_filtering.test.js` *(recorded at the time of Activity 4 as `phase23_search_filtering.test.js`, subsequently renamed)*
 - `docs/API_REFERENCE.md`
 
-The scheduled date was designed to appear in the desktop table, mobile cards, and application details view while preserving existing application workflows. Automated build and suite outputs were reported as passing, and the project owner personally inspected the desktop table, mobile cards, and application details views.
+The scheduled date was designed to appear in the desktop table, mobile cards, and application details view while preserving existing application workflows. CodeZero reported the automated build and suite outputs as passing during Activity 4, and the project owner reviewed those reported outputs and personally inspected the desktop table, mobile cards, and application details views.
 
-**Verification:**
+**Verification *(reported during Activity 4 and reviewed by the project owner; UI behavior personally inspected by the owner)*:**
 
-- Frontend production build: **passed**
-- Student application suite: **30/30 checks passed**
-- Phase 23 suite: **12/12 checks passed on the final run using an isolated test database**
+- Frontend production build: **reported as passed**
+- Student application suite (`student_application.test.js`): **30/30 checks reported as passed**
+- Search and filtering suite (`search_filtering.test.js`, formerly `phase23_search_filtering.test.js`): **12/12 checks reported as passed on the final run using an isolated test database**
 
-The Phase 23 result was an earlier feature-development result. It is not a result of Activity 5.
+The search/filtering (`Phase 23`) result was an earlier feature-development result reported in Activity 4. It is not a result of Activity 5.
 
 Two screenshots from this activity are saved in `docs/screenshots/codezero/` (`activity4-01-implementation-verification.jpg` and `activity4-02-my-applications-ui.png`):
 
@@ -198,16 +198,16 @@ Four sequenced screenshots from this read-only review are saved in `docs/screens
 
 ## 8. Review, Inspection, and Attribution
 
-CodeZero assisted with repository exploration, workflow tracing, defect investigation, implementation proposals, code review, and test or build-context analysis, as well as executing the reported automated suites and frontend builds during Activities 3 and 4.
+CodeZero assisted with repository exploration, workflow tracing, defect investigation, implementation proposals, code review, and test or build-context analysis, and executed the automated test suites and frontend production builds reported during Activities 3 and 4.
 
-The project owner:
+The project owner (developer):
 
 - Reviewed and approved the targeted implementation work
-- Reviewed the reported application, notification, Phase 23, and frontend build outputs
+- Reviewed the reported Activity 3 and Activity 4 test-suite (`7/7`, `30/30`, `12/12`) and frontend build outputs rather than independently re-running them here
 - Personally inspected desktop, mobile, and details views for the scheduled-drive-date feature
 - Ensured existing project changes and repository metadata remained preserved
 
-Test and build results above are local verification results. They do not claim external SMTP verification, independent re-execution of automated suites by the project owner, or live cloud deployment.
+Available evidence in `docs/screenshots/codezero/` establishes the prompts, root-cause traces, CodeZero-reported Activity 3 and Activity 4 summaries, the live Student My Applications `SCHEDULED DRIVE DATE` table view, and the read-only Activity 5 findings; those historical suite counts (`7/7`, `30/30`, `12/12`) reflect outputs reported in the original activities rather than results independently re-executed in this document. External SMTP verification was not part of these historical local checks.
 
 ## 9. Evidence Status
 
@@ -227,7 +227,7 @@ All exported evidence is embedded directly in both `README.md` and this assessme
 - CodeZero did not make approval decisions; for reported automated checks, the project owner reviewed the reported test/build outputs and personally inspected feature behavior rather than independently executing the suites.
 - Activity 5 findings were not implemented and are not represented as fixes or test successes.
 - The repository's existing dirty working tree and pending changes were preserved.
-- This assessment documents local and repository-level verification only; it does not claim production readiness or live deployment validation.
+- At the time of these five CodeZero activities, the assessment was limited to local and repository-level verification. Production deployment and subsequent live-site validation were completed separately after these activities.
 
 ## 11. Final Assessment Outcome
 
