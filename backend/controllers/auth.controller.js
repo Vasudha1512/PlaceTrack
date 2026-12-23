@@ -53,6 +53,62 @@ const isProductionNonDemoMode = () =>
 const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
+const sanitizeEmailErrorMessage = (rawMessage) => {
+  if (typeof rawMessage !== 'string' || !rawMessage.trim()) {
+    return 'Unknown email delivery failure';
+  }
+
+  let sanitized = rawMessage.replace(/[\r\n\t]+/g, ' ').trim();
+
+  const sensitiveValues = [
+    process.env.SMTP_PASS,
+    process.env.SMTP_USER,
+    process.env.JWT_SECRET,
+    process.env.MONGODB_URI,
+    process.env.DEMO_MONGODB_URI
+  ];
+  for (const secret of sensitiveValues) {
+    if (typeof secret === 'string' && secret.trim()) {
+      sanitized = sanitized.split(secret).join('[REDACTED]');
+    }
+  }
+
+  sanitized = sanitized
+    .replace(/(mongodb(?:\+srv)?:\/\/|https?:\/\/)[^/\s@]+:[^/\s@]+@/gi, '$1[REDACTED]@')
+    .replace(/(token=)[^\s&]+/gi, '$1[REDACTED]')
+    .replace(/\b(AUTH\s+(?:PLAIN|LOGIN)\s+)\S+/gi, '$1[REDACTED]')
+    .replace(/((?:pass|password|token|secret)\s*[=:]\s*)[^\s,;]+/gi, '$1[REDACTED]')
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[REDACTED_EMAIL]');
+
+  return sanitized.slice(0, 240);
+};
+
+/**
+ * Formats safe, non-secret diagnostic metadata for SMTP/email delivery errors.
+ */
+export const formatEmailFailureDiagnostic = (operation, mailError) => {
+  const safeOp = typeof operation === 'string' && operation.trim() ? operation.trim() : 'unknown';
+  const errObj = mailError && typeof mailError === 'object' ? mailError : {};
+  const cleanField = (val, fallback = 'none') => {
+    if (val === undefined || val === null || val === '') return fallback;
+    return String(val).replace(/[\r\n\t]+/g, ' ').trim().slice(0, 64) || fallback;
+  };
+
+  const code = cleanField(errObj.code);
+  const command = cleanField(errObj.command);
+  const responseCode = cleanField(errObj.responseCode);
+  const statusCode = cleanField(errObj.statusCode, '503');
+  const message = sanitizeEmailErrorMessage(
+    typeof errObj.message === 'string' ? errObj.message : (typeof mailError === 'string' ? mailError : '')
+  );
+
+  return `[Email Delivery Error] operation=${safeOp} code=${code} command=${command} responseCode=${responseCode} statusCode=${statusCode} message="${message}"`;
+};
+
+const logEmailDeliveryFailure = (operation, mailError) => {
+  console.error(formatEmailFailureDiagnostic(operation, mailError));
+};
+
 /**
  * @desc    Register a new student or recruiter (requires email verification before login)
  * @route   POST /api/v1/auth/register
@@ -250,6 +306,7 @@ export const register = async (req, res, next) => {
         rawToken
       });
     } catch (mailError) {
+      logEmailDeliveryFailure('register', mailError);
       await User.deleteOne({ _id: user._id }).catch(() => {});
       const statusCode = mailError.statusCode || 503;
       return errorResponse(
@@ -396,6 +453,7 @@ export const resendVerification = async (req, res, next) => {
         rawToken
       });
     } catch (mailError) {
+      logEmailDeliveryFailure('resendVerification', mailError);
       user.emailVerificationTokenHash = prevTokenHash;
       user.emailVerificationExpires = prevExpires;
       await user.save().catch(() => {});
@@ -559,6 +617,7 @@ export const forgotPassword = async (req, res, next) => {
         rawToken
       });
     } catch (mailError) {
+      logEmailDeliveryFailure('forgotPassword', mailError);
       user.passwordResetTokenHash = prevResetHash;
       user.passwordResetExpires = prevResetExpires;
       await user.save().catch(() => {});
